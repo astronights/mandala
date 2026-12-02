@@ -21,7 +21,7 @@
     "icons": "rolldown scripts/make-icons.ts --platform node --format esm --file .icons.tmp.mjs --external playwright && node .icons.tmp.mjs; status=$?; node -e \"require('fs').unlinkSync('.icons.tmp.mjs')\"; exit $status"
   },
   "dependencies": {
-    "@neondatabase/serverless": "^1.2.1",
+    "@neondatabase/serverless": "^1.2.2",
     "next": "^16.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
