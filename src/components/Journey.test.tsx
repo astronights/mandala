@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateMandala } from "@/lib/mandala";
 import { encodeInked, TRACE_MODEL_VERSION, traceModelFor } from "@/lib/trace";
@@ -18,8 +18,6 @@ const steps = () => screen.getByRole("navigation", { name: "Today’s steps" });
 const current = () => steps().querySelector("[aria-current=step]")!.textContent;
 
 describe("Journey", () => {
-  const toggle = (name: string) => screen.getByRole("group", { name });
-
   const traceSome = () => {
     const model = traceModelFor(mandala);
     saveTrace({
@@ -37,25 +35,13 @@ describe("Journey", () => {
     expect(await screen.findByTestId("trace-surface")).toBeInTheDocument();
     expect(current()).toMatch(/^1Trace$/);
     expect(screen.queryByRole("group", { name: "How to draw" })).toBeNull();
-    expect(screen.queryByRole("group", { name: "How to colour" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Colour it →" }));
     expect(screen.getByRole("radiogroup", { name: "Colour" })).toBeInTheDocument();
-    expect(within(toggle("How to colour")).getByRole("button", { name: "Guided" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    // Colouring is guided by the day's colours: nothing to switch.
+    expect(screen.queryByRole("group", { name: "How to colour" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Eraser" })).toBeNull();
     expect(loadFlow(DATE)).toMatchObject({ step: "colour", draw: "trace" });
     expect(loadPreferences()).toMatchObject({ draw: "trace" });
-  });
-
-  it("the colour toggle switches between guided and free, and is remembered", async () => {
-    const user = userEvent.setup();
-    render(<Journey mandala={mandala} />);
-    await screen.findByTestId("trace-surface");
-    await user.click(screen.getByRole("button", { name: /^2\s*Colour/ }));
-    await user.click(within(toggle("How to colour")).getByRole("button", { name: "Free" }));
-    expect(screen.getByRole("radio", { name: "Eraser" })).toBeInTheDocument();
-    expect(loadPreferences()).toMatchObject({ colour: "free" });
   });
 
   it("skipping to colouring is remembered; going back starts with tracing", async () => {

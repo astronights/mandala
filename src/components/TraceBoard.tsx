@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { VIEW_RADIUS, type Mandala } from "@/lib/mandala";
+import {
+  nearestSymmetry,
+  SYMMETRY_OFF,
+  symmetryOptions,
+  VIEW_RADIUS,
+  type Mandala,
+} from "@/lib/mandala";
 import { strokePath, type Point } from "@/lib/draw";
 import {
   chunksPath,
@@ -17,10 +23,11 @@ import {
   traceModelFor,
   traceShare,
 } from "@/lib/trace";
-import { loadTrace, saveTrace } from "@/lib/storage/progress";
+import { loadPreferences, loadTrace, savePreferences, saveTrace } from "@/lib/storage/progress";
 import { PlayTracker } from "@/lib/activity/tracker";
 import { screenToView, screenUnitsPerPx } from "@/lib/view";
 import { MandalaSvg } from "./MandalaSvg";
+import { SymmetryPicker } from "./SymmetryPicker";
 import { ZoomPan } from "./ZoomPan";
 import controls from "./controls.module.css";
 import styles from "./ColouringBoard.module.css";
@@ -29,8 +36,9 @@ import styles from "./ColouringBoard.module.css";
  * Tracing today's mandala, the calm first part of the day.
  *
  * - One line at a time, from the centre out: the next line glows softly.
- * - The ink follows your fingertip along the line, mirrored all round, so
- *   tracing one petal inks every matching petal.
+ * - The ink follows your fingertip along the line, mirrored by the lines of
+ *   symmetry (shared with colouring), so tracing one petal can ink every
+ *   matching petal.
  * - A line that's nearly traced finishes itself, with a gentle pulse (and
  *   a light buzz where phones allow it).
  * - Lines are in the theme's ink; what you trace becomes the mandala's
@@ -41,6 +49,7 @@ import styles from "./ColouringBoard.module.css";
 const TOLERANCE_PX = 9;
 /** Ignore the first few units of a stroke, so taps don't ink lines. */
 const START_DEADZONE = 6;
+const FULL_SYMMETRY = 1000; // stored preference meaning "as many lines as the day allows"
 /** How long a finished line pulses. */
 const PULSE_MS = 1100;
 
@@ -67,8 +76,9 @@ export function TraceBoard({
   toView = screenToView,
   unitsPerPx = screenUnitsPerPx,
 }: Props) {
-  // Tracing is always mirrored all round.
-  const lines = mandala.symmetry;
+  const n = mandala.symmetry;
+  const options = useMemo(() => symmetryOptions(n), [n]);
+  const [lines, setLines] = useState(n);
   const model = useMemo(() => traceModelFor(mandala), [mandala]);
 
   const progress = useRef(newProgress(model));
@@ -99,8 +109,10 @@ export function TraceBoard({
     progress.current = newProgress(model, restored);
     setInked(inkedList(progress.current));
     setStartedDone(restored.length >= model.chunks.length);
+    const prefs = loadPreferences();
+    setLines(nearestSymmetry(n, prefs ? prefs.symmetry : SYMMETRY_OFF));
     setLoaded(true);
-  }, [persist, mandala.date, model]);
+  }, [persist, mandala.date, model, n]);
 
   useEffect(() => {
     if (!persist || !loaded) return;
@@ -240,6 +252,11 @@ export function TraceBoard({
     }
   };
 
+  const chooseLines = (k: number) => {
+    setLines(k);
+    if (persist) savePreferences({ symmetry: k === n ? FULL_SYMMETRY : k });
+  };
+
   const pulseD = useMemo(() => (pulse.length ? chunksPath(model, pulse) : ""), [model, pulse]);
 
   return (
@@ -360,6 +377,8 @@ export function TraceBoard({
             <span style={{ width: `${pct}%`, background: "var(--ink)" }} />
           </div>
         </div>
+
+        <SymmetryPicker options={options} value={lines} max={n} onChange={chooseLines} />
 
         {onNext && (
           <div className={styles.actions}>

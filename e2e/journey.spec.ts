@@ -43,9 +43,6 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator("main svg path[data-index]").first()).toBeVisible();
 });
 
-const pressed = (page: Page, group: string) =>
-  page.getByRole("group", { name: group }).locator("[aria-pressed=true]");
-
 test("a first visit: trace the mandala, then colour it, remembered on reload", async ({
   page,
   isMobile,
@@ -61,13 +58,12 @@ test("a first visit: trace the mandala, then colour it, remembered on reload", a
   await expect(page.getByTestId("trace-progress")).not.toHaveText("0% traced");
 
   await page.getByRole("button", { name: "Colour it →" }).click();
-  await expect(pressed(page, "How to colour")).toHaveText("Guided");
   await expect(page.getByRole("radiogroup", { name: "Colour" })).toBeVisible();
   // Today's tracing stays on top while colouring.
   await expect(page.getByTestId("drawing-layer").locator("path")).toHaveCount(1);
 
   await page.reload();
-  await expect(pressed(page, "How to colour")).toHaveText("Guided");
+  await expect(page.getByRole("radiogroup", { name: "Colour" })).toBeVisible();
   await expect(page.getByTestId("drawing-layer").locator("path")).toHaveCount(1);
 
   // Back to tracing: the tracing is still there.
@@ -75,14 +71,11 @@ test("a first visit: trace the mandala, then colour it, remembered on reload", a
   await expect(page.getByTestId("trace-progress")).not.toHaveText("0% traced");
 });
 
-test("skip to colouring, then switch to free colouring", async ({ page }) => {
+test("skip to colouring: guided by the day's colours, with nothing to switch", async ({ page }) => {
   await page.getByRole("button", { name: "Skip to colouring" }).click();
-  await expect(pressed(page, "How to colour")).toHaveText("Guided");
-  await page
-    .getByRole("group", { name: "How to colour" })
-    .getByRole("button", { name: "Free" })
-    .click();
-  await expect(page.getByRole("radio", { name: "Eraser" })).toBeVisible();
+  await expect(page.getByRole("radiogroup", { name: "Colour" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "How to colour" })).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: "Eraser" })).toHaveCount(0);
   // The skip is remembered: tomorrow opens on colouring.
   expect(
     await page.evaluate(() => JSON.parse(localStorage.getItem("mandala:v1:prefs")!).draw),
@@ -97,10 +90,5 @@ test("everything fits on one screen at every step", async ({ page }) => {
     }));
   expect(await fits()).toEqual({ x: 0, y: 0 });
   await page.getByRole("button", { name: "Skip to colouring" }).click();
-  expect(await fits()).toEqual({ x: 0, y: 0 });
-  await page
-    .getByRole("group", { name: "How to colour" })
-    .getByRole("button", { name: "Free" })
-    .click();
   expect(await fits()).toEqual({ x: 0, y: 0 });
 });

@@ -43,10 +43,6 @@ test("finishing guided colouring early reveals the design and counts down to tom
   await page.reload();
   await expect(page.getByText(/^Mandala No\. \d+ is complete$/)).toBeVisible();
 
-  // Free colouring is offered as something to do next.
-  await page.getByRole("button", { name: "Colour it freely" }).click();
-  await expect(
-    page.getByRole("group", { name: "How to colour" }).locator("[aria-pressed=true]"),
-  ).toHaveText("Free");
-  await expect(page.getByRole("radio", { name: "Eraser" })).toBeVisible();
+  // Nothing more to do today but enjoy it.
+  await expect(page.getByRole("button", { name: "Colour it freely" })).toHaveCount(0);
 });

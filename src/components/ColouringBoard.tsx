@@ -10,7 +10,7 @@ import {
   VIEW_RADIUS,
   type Mandala,
 } from "@/lib/mandala";
-import { colouringReducer, initialColouring, progress, type Fills } from "@/lib/colouring";
+import { colouringReducer, initialColouring, type Fills } from "@/lib/colouring";
 import {
   guidedProgress,
   guidedTap,
@@ -20,20 +20,14 @@ import {
   targetColours,
 } from "@/lib/guided";
 import {
-  clearDone,
   loadDone,
   loadPreferences,
   loadProgress,
-  rememberColour,
   saveDone,
   savePreferences,
   saveProgress,
-  type ColourMode,
-  type PlayMode,
 } from "@/lib/storage/progress";
 import { FinishPanel } from "./FinishPanel";
-import { OwnColourSheet, OwnColourSwatches } from "./OwnColour";
-import { addRecent, MAX_RECENT } from "@/lib/colours";
 import { SymmetryPicker } from "./SymmetryPicker";
 import { PlayTracker } from "@/lib/activity/tracker";
 import { MandalaSvg } from "./MandalaSvg";
@@ -49,14 +43,10 @@ const REVEAL_STEP_MS = 160;
 
 interface Props {
   mandala: Mandala;
-  /** Guided: the day's colours, piece by piece. Free: any colour anywhere. */
-  mode?: ColourMode;
   /** Disable persistence (tests, admin previews). */
   persist?: boolean;
   /** Report anonymous activity (defaults to `persist`). */
   track?: boolean;
-  /** Offered after finishing guided colouring ("Colour it freely"). */
-  onSwitchMode?: (mode: PlayMode) => void;
   /** Reveal speed; tests pass 0. */
   revealStepMs?: number;
   /** Shown on top while colouring, e.g. the person's drawing. Taps pass through. */
@@ -76,16 +66,15 @@ const SWIPE_STEP_PX = 5;
 
 export function ColouringBoard({
   mandala,
-  mode = "guided",
   persist = true,
   track = persist,
-  onSwitchMode,
   revealStepMs = REVEAL_STEP_MS,
   overlay,
   finishTitle = "Today’s mandala is complete",
   lineOpacity,
 }: Props) {
-  const guided = mode === "guided";
+  // Colouring is guided: the day's colours, piece by piece.
+  const mode = "guided";
   const n = mandala.symmetry;
   const paletteSize = mandala.palette.colours.length;
   const options = useMemo(() => symmetryOptions(n), [n]);
@@ -99,11 +88,6 @@ export function ColouringBoard({
 
   const [state, dispatch] = useReducer(colouringReducer, undefined, () => initialColouring());
   const [picked, setPicked] = useState<number | null>(0);
-  // Free colouring: your own colours used today (colour indices after the
-  // palette), the ones picked on earlier days, and the picker sheet.
-  const [extra, setExtra] = useState<string[]>([]);
-  const [recent, setRecent] = useState<string[]>([]);
-  const [picking, setPicking] = useState(false);
   const [lines, setLines] = useState(n);
   const [guidesVisible, setGuidesVisible] = useState(false);
   const [nudge, setNudge] = useState<number | null>(null);
@@ -122,18 +106,16 @@ export function ColouringBoard({
     () => remainingByColour(targets, state.fills, paletteSize),
     [targets, state.fills, paletteSize],
   );
-  // In guided mode, a finished colour hands over to the next one by itself.
-  const colour = guided ? nextColour(remaining, picked) : picked;
-  const share = guided
-    ? guidedProgress(targets, state.fills)
-    : progress(state.fills, mandala.regions.length);
+  // A finished colour hands over to the next one by itself.
+  const colour = nextColour(remaining, picked);
+  const share = guidedProgress(targets, state.fills);
 
   useEffect(() => {
     if (!track) return;
     const t = new PlayTracker({
       date: mandala.date,
       version: mandala.version,
-      mode: guided ? "colour" : "free",
+      mode: "colour",
     });
     tracker.current = t;
     const hide = () => {
@@ -148,53 +130,34 @@ export function ColouringBoard({
       t.dispose();
       tracker.current = null;
     };
-  }, [track, mandala.date, mandala.version, guided]);
+  }, [track, mandala.date, mandala.version]);
 
   // Restore saved work and preferences for this day and mode.
   useEffect(() => {
     if (!persist) return;
     const saved = loadProgress(mandala.date, mode);
-    const savedExtra = guided ? [] : (saved?.extra ?? []);
     const fills: Record<number, number> = {};
     for (const [k, v] of Object.entries(saved?.fills ?? {})) {
       const i = Number(k);
-      if (i >= mandala.regions.length || v >= paletteSize + savedExtra.length) continue;
+      if (i >= mandala.regions.length || v >= paletteSize) continue;
       // Guided canvases only ever hold each piece's intended colour.
-      if (guided && targets[i] !== v) continue;
+      if (targets[i] !== v) continue;
       fills[i] = v;
     }
     dispatch({ type: "load", fills });
+    const prefs = loadPreferences();
     // Saved work lives on the device, so it can only be read after mounting.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setExtra(savedExtra);
-    const prefs = loadPreferences();
-    setRecent(prefs?.recent ?? []);
     setLines(nearestSymmetry(n, prefs ? prefs.symmetry : SYMMETRY_OFF));
     setDone(!!loadDone(mandala.date, mode));
     setLoaded(true);
-  }, [persist, mandala, n, mode, guided, targets, paletteSize]);
+  }, [persist, mandala, n, targets, paletteSize]);
 
   useEffect(() => {
     if (persist && loaded) {
-      saveProgress(mandala.date, state.fills as Record<number, number>, mode, extra);
+      saveProgress(mandala.date, state.fills as Record<number, number>, mode);
     }
-  }, [persist, loaded, mandala.date, state.fills, mode, extra]);
-
-  /** Choose one of your own colours, adding it to today's colours if it's new. */
-  const chooseOwn = (css: string) => {
-    let i = extra.indexOf(css);
-    if (i < 0) {
-      setExtra([...extra, css]);
-      i = extra.length;
-    }
-    setPicked(paletteSize + i);
-    setRecent((r) => addRecent(r, css));
-    if (persist) rememberColour(css, addRecent);
-  };
-  const ownShown = [...extra, ...recent.filter((c) => !extra.includes(c))].slice(
-    0,
-    Math.max(extra.length, MAX_RECENT),
-  );
+  }, [persist, loaded, mandala.date, state.fills]);
 
   useEffect(() => {
     if (interactions === 0) return;
@@ -225,9 +188,9 @@ export function ColouringBoard({
     if (persist) saveDone(mandala.date, mode);
     setDone(true);
     setJustFinished(true);
-    if (!guided || share >= 1) return;
+    if (share >= 1) return;
 
-    // Guided: let the rest of the day's design bloom outward, ring by ring.
+    // Let the rest of the day's design bloom outward, ring by ring.
     const base = { ...(state.fills as Record<number, number>) };
     const maxRing = Math.max(...ringOf);
     for (let ring = 0; ring <= maxRing; ring++) {
@@ -241,12 +204,6 @@ export function ColouringBoard({
         }, ring * revealStepMs),
       );
     }
-  };
-
-  const keepColouring = () => {
-    clearDone(mandala.date, mode);
-    setDone(false);
-    setJustFinished(false);
   };
 
   // Colouring every piece finishes the day by itself.
@@ -287,7 +244,6 @@ export function ColouringBoard({
   /** Pieces a tap or swipe over `i` colours, given the fills so far ([] if none). */
   const piecesFor = (i: number, fills: Fills): number[] => {
     const orbit = index.orbit(i, lines);
-    if (!guided) return orbit.filter((j) => (fills[j] ?? null) !== colour);
     if (colour === null) return [];
     const tap = guidedTap(i, orbit, targets, colour, fills);
     return tap.kind === "fill" ? tap.indices : [];
@@ -296,7 +252,7 @@ export function ColouringBoard({
   const onRegionTap = (i: number | null, at: { x: number; y: number }) => {
     if (done) return;
     let indices = i === null ? [] : piecesFor(i, state.fills);
-    if (!indices.length && guided && colour !== null) {
+    if (!indices.length && colour !== null) {
       // Forgiving taps: a near miss on a small glowing piece still colours it.
       const near = nearbyPiece(
         at.x,
@@ -310,7 +266,7 @@ export function ColouringBoard({
       setInteractions((c) => c + 1);
       return;
     }
-    if (guided && colour !== null && i !== null) {
+    if (colour !== null && i !== null) {
       const tap = guidedTap(i, index.orbit(i, lines), targets, colour, state.fills);
       if (tap.kind === "wrong") {
         // Gently point at the colour this piece wants.
@@ -322,7 +278,7 @@ export function ColouringBoard({
   };
 
   // Swipe to colour: every piece the finger passes is coloured as if tapped
-  // (in guided mode, only the ones that want this colour). One swipe is one
+  // (only the ones that want this colour). One swipe is one
   // undo step.
   const fillsNow = useRef(state.fills);
   useEffect(() => {
@@ -372,16 +328,15 @@ export function ColouringBoard({
   const regionFills = useMemo(() => {
     const out: Record<number, string> = {};
     const css = mandala.palette.colours;
-    if (guided && colour !== null) {
+    if (colour !== null) {
       const tint = hintFill(css[colour].css);
       targets.forEach((t, i) => {
         if (t === colour) out[i] = tint;
       });
     }
-    const all = [...css.map((c) => c.css), ...extra];
-    for (const [k, v] of Object.entries(state.fills as Fills)) out[Number(k)] = all[v];
+    for (const [k, v] of Object.entries(state.fills as Fills)) out[Number(k)] = css[v].css;
     return out;
-  }, [state.fills, mandala.palette.colours, guided, colour, targets, extra]);
+  }, [state.fills, mandala.palette.colours, colour, targets]);
 
   const pct = Math.round(share * 100);
 
@@ -414,25 +369,15 @@ export function ColouringBoard({
 
       {done ? (
         <div className={styles.dock}>
-          <FinishPanel
-            title={finishTitle}
-            actionLabel={
-              guided ? (onSwitchMode ? "Colour it freely" : undefined) : "Keep colouring"
-            }
-            onAction={guided ? () => onSwitchMode?.("free") : keepColouring}
-          />
+          <FinishPanel title={finishTitle} />
         </div>
       ) : (
         <div className={styles.dock}>
-          <div
-            className={`${styles.palette} ${guided ? "" : styles.scrolling}`}
-            role="radiogroup"
-            aria-label="Colour"
-          >
+          <div className={styles.palette} role="radiogroup" aria-label="Colour">
             {mandala.palette.colours.map((c, i) => {
-              // Guided: only the colours today's design actually uses.
-              if (guided && !usedColours[i]) return null;
-              const done = guided && remaining[i] === 0;
+              // Only the colours today's design actually uses.
+              if (!usedColours[i]) return null;
+              const done = remaining[i] === 0;
               return (
                 <button
                   key={i}
@@ -453,27 +398,6 @@ export function ColouringBoard({
                 </button>
               );
             })}
-            {!guided && (
-              <button
-                type="button"
-                role="radio"
-                aria-checked={colour === null}
-                aria-label="Eraser"
-                className={`${styles.swatch} ${styles.eraser}`}
-                onClick={() => setPicked(null)}
-              />
-            )}
-            {!guided && (
-              <OwnColourSwatches
-                colours={ownShown}
-                selected={
-                  colour !== null && colour >= paletteSize ? extra[colour - paletteSize] : null
-                }
-                onSelect={chooseOwn}
-                onAdd={() => setPicking(true)}
-                swatchClass={styles.swatch}
-              />
-            )}
           </div>
           <p className={styles.nudgeText} aria-live="polite">
             {nudge !== null ? `That piece wants colour ${nudge + 1}` : ""}
@@ -514,15 +438,6 @@ export function ColouringBoard({
             )}
           </div>
         </div>
-      )}
-      {picking && (
-        <OwnColourSheet
-          onClose={() => setPicking(false)}
-          onPick={(css) => {
-            chooseOwn(css);
-            setPicking(false);
-          }}
-        />
       )}
     </div>
   );

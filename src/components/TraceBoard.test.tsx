@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateMandala } from "@/lib/mandala";
 import {
@@ -10,7 +10,7 @@ import {
   traceModelFor,
   type Point,
 } from "@/lib/trace";
-import { loadTrace, saveTrace } from "@/lib/storage/progress";
+import { loadPreferences, loadTrace, saveTrace } from "@/lib/storage/progress";
 import { AUTO_NEXT_MS, TraceBoard } from "./TraceBoard";
 
 const DATE = "2026-12-22";
@@ -68,11 +68,32 @@ describe("TraceBoard", () => {
     expect(screen.getByTestId("trace-progress")).not.toHaveTextContent("0% traced");
   });
 
-  it("is always mirrored all round: tracing one copy inks every copy", () => {
-    const { follow, inkedCount } = setup({ persist: false });
-    expect(screen.queryByRole("group", { name: "Lines of symmetry" })).toBeNull();
-    follow(leadIn(chunk.pts));
-    expect(inkedCount()).toBeGreaterThanOrEqual(mandala.symmetry);
+  it("mirrors by the lines of symmetry: one copy inks every copy, or just itself", async () => {
+    const user = userEvent.setup();
+    const all = setup({ persist: false });
+    all.follow(leadIn(chunk.pts));
+    expect(all.inkedCount()).toBeGreaterThanOrEqual(mandala.symmetry);
+    all.unmount();
+
+    const one = setup({ persist: false });
+    const group = screen.getByRole("group", { name: "Lines of symmetry" });
+    await user.click(within(group).getByRole("button", { name: "No symmetry" }));
+    one.follow(leadIn(chunk.pts));
+    expect(one.inkedCount()).toBeGreaterThan(0);
+    expect(one.inkedCount()).toBeLessThan(mandala.symmetry);
+  });
+
+  it("remembers the lines of symmetry, shared with colouring", async () => {
+    const user = userEvent.setup();
+    setup();
+    const group = screen.getByRole("group", { name: "Lines of symmetry" });
+    // First time: off.
+    expect(within(group).getByRole("button", { name: "No symmetry" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await user.click(within(group).getByRole("button", { name: "2 lines" }));
+    expect(loadPreferences()).toMatchObject({ symmetry: 2 });
   });
 
   it("glows the next line to trace, from the centre out", () => {

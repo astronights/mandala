@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { returningPlayer, switchToFreeColouring } from "./helpers";
+import { glowingPoint, returningPlayer } from "./helpers";
 
 test.describe("on a phone", () => {
   test.skip(({ isMobile }) => !isMobile, "phone-only");
@@ -9,9 +9,14 @@ test.describe("on a phone", () => {
   const art = (page: Page) => page.getByTestId("zoom-pan");
   const viewBox = (page: Page) => art(page).locator("svg[role=img]").getAttribute("viewBox");
   const coloured = (page: Page) =>
-    page
-      .locator("main svg path[data-index]")
-      .evaluateAll((els) => els.filter((e) => e.getAttribute("fill") !== "var(--paper)").length);
+    page.locator("main svg path[data-index]").evaluateAll(
+      (els) =>
+        els.filter((e) => {
+          const f = e.getAttribute("fill") ?? "";
+          // Not bare paper, and not the glow on pieces wanting the selected colour.
+          return f !== "var(--paper)" && !f.startsWith("color-mix");
+        }).length,
+    );
 
   /** A real two-finger pinch through the Chrome DevTools Protocol. */
   async function pinch(page: Page, from: number, to: number) {
@@ -71,14 +76,14 @@ test.describe("on a phone", () => {
   test("pinch zooms in without colouring, a tap still colours, and reset zooms out", async ({
     page,
   }) => {
-    await switchToFreeColouring(page);
     await pinch(page, 60, 240);
     const vb = (await viewBox(page))!.split(" ").map(Number);
     expect(vb[2]).toBeLessThan(500);
     expect(await coloured(page)).toBe(0);
 
-    const box = (await art(page).boundingBox())!;
-    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    // Zoomed in, a glowing piece in view still colours with a tap.
+    const at = await glowingPoint(page);
+    await page.touchscreen.tap(at.x, at.y);
     await expect.poll(() => coloured(page)).toBeGreaterThan(0);
 
     await page.getByRole("button", { name: "Show the whole mandala" }).tap();

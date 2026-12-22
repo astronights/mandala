@@ -19,10 +19,22 @@ export async function returningPlayer(
   }, prefs);
 }
 
-/** Switch today's colouring to free with the steps bar's toggle. */
-export async function switchToFreeColouring(page: Page) {
-  await page
-    .getByRole("group", { name: "How to colour" })
-    .getByRole("button", { name: "Free" })
-    .click();
+/** A point on a glowing piece (one that wants the selected colour) that is on top there. */
+export async function glowingPoint(page: Page) {
+  const point = await page.evaluate(() => {
+    for (const p of document.querySelectorAll<SVGPathElement>("main svg path[data-index]")) {
+      if (!p.getAttribute("fill")?.startsWith("color-mix")) continue;
+      const r = p.getBoundingClientRect();
+      if (r.width < 8) continue;
+      for (const fx of [0.5, 0.4, 0.6])
+        for (const fy of [0.5, 0.4, 0.6]) {
+          const x = r.left + r.width * fx;
+          const y = r.top + r.height * fy;
+          if (document.elementFromPoint(x, y) === p) return { x, y };
+        }
+    }
+    return null;
+  });
+  if (!point) throw new Error("no glowing piece in view");
+  return point;
 }

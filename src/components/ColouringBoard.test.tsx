@@ -29,110 +29,95 @@ const symmetryGroup = () => screen.getByRole("group", { name: "Lines of symmetry
 // A piece in a repeated ring, away from the centre.
 const target = mandala.regions.findIndex((r) => r.rotate !== 0 && r.group.endsWith("-motif"));
 
-describe("ColouringBoard (free)", () => {
-  it("renders every piece unfilled with the day's palette", () => {
-    const { container } = render(<ColouringBoard mode="free" mandala={mandala} persist={false} />);
+const targets = targetColours(mandala);
+const first = targets[target];
+const swatch = (i: number) =>
+  screen.getByRole("radio", { name: new RegExp(`^Colour ${i + 1}(, done)?$`) });
+// Pieces wanting colour 0, each from a different orbit (for one-piece-at-a-time checks).
+const wantZero = targets.flatMap((t, i) => (t === 0 ? [i] : []));
+
+describe("ColouringBoard", () => {
+  it("renders every piece unfilled, with only the colours today's design uses", () => {
+    const { container } = render(<ColouringBoard mandala={mandala} persist={false} />);
     expect(paths(container)).toHaveLength(mandala.regions.length);
-    expect(paths(container).every((p) => p.getAttribute("fill") === "var(--paper)")).toBe(true);
-    expect(screen.getAllByRole("radio")).toHaveLength(mandala.palette.colours.length + 1);
+    expect(paths(container).some((p) => p.getAttribute("fill") === "var(--paper)")).toBe(true);
+    expect(screen.getAllByRole("radio")).toHaveLength(new Set(targets).size);
+    expect(screen.queryByRole("radio", { name: "Eraser" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pick your own colour" })).toBeNull();
     expect(screen.getByTestId("progress")).toHaveTextContent(/^0%$/);
     expect(screen.queryByRole("button", { name: "I’m done" })).toBeNull();
   });
 
-  it("offers off plus each divisor of the day's symmetry, defaulting to full", () => {
-    render(<ColouringBoard mode="free" mandala={mandala} persist={false} />);
+  it("offers off plus each divisor of the day's symmetry", () => {
+    render(<ColouringBoard mandala={mandala} persist={false} />);
     const buttons = within(symmetryGroup()).getAllByRole("button");
     const expected = [0];
     for (let k = 1; k <= mandala.symmetry; k++) if (mandala.symmetry % k === 0) expected.push(k);
     expect(buttons.map((b) => b.textContent)).toEqual(
       expected.map((k) => (k === 0 ? "off" : `${k}`)),
     );
-    expect(buttons.at(-1)).toHaveAttribute("aria-pressed", "true");
   });
 
   it("fills every matching piece in one tap at full symmetry", async () => {
     const user = userEvent.setup();
-    const { container } = render(<ColouringBoard mode="free" mandala={mandala} persist={false} />);
+    const { container } = render(<ColouringBoard mandala={mandala} persist={false} />);
+    await user.click(swatch(first));
     await user.click(piece(container, target));
-    expect(filledWith(container, colour(0))).toHaveLength(
-      index.orbit(target, mandala.symmetry).length,
-    );
-    expect(filledWith(container, colour(0)).length).toBeGreaterThanOrEqual(mandala.symmetry);
+    expect(filledWith(container, colour(first)).length).toBeGreaterThanOrEqual(mandala.symmetry);
   });
 
-  it("fills a single piece with symmetry off, and its mirror pair with one line", async () => {
+  it("fills a single piece with symmetry off", async () => {
     const user = userEvent.setup();
-    const { container } = render(<ColouringBoard mode="free" mandala={mandala} persist={false} />);
+    const { container } = render(<ColouringBoard mandala={mandala} persist={false} />);
     await user.click(within(symmetryGroup()).getByRole("button", { name: "No symmetry" }));
     expect(screen.getByText("One piece at a time")).toBeInTheDocument();
+    await user.click(swatch(first));
     await user.click(piece(container, target));
-    expect(filledWith(container, colour(0))).toHaveLength(1);
-
-    await user.click(within(symmetryGroup()).getByRole("button", { name: "1 line" }));
-    await user.click(screen.getByRole("radio", { name: "Colour 2" }));
-    await user.click(piece(container, target));
-    expect(filledWith(container, colour(1))).toHaveLength(index.orbit(target, 1).length);
+    expect(filledWith(container, colour(first))).toHaveLength(1);
   });
 
-  it("uses the selected colour, erases, and supports undo and clear", async () => {
+  it("supports undo and clear", async () => {
     const user = userEvent.setup();
-    const { container } = render(<ColouringBoard mode="free" mandala={mandala} persist={false} />);
+    const { container } = render(<ColouringBoard mandala={mandala} persist={false} />);
     const undo = screen.getByRole("button", { name: "Undo" });
-    const clear = screen.getByRole("button", { name: "Clear" });
     expect(undo).toBeDisabled();
-
-    await user.click(screen.getByRole("radio", { name: "Colour 3" }));
+    await user.click(swatch(first));
     await user.click(piece(container, target));
-    const n = filledWith(container, colour(2)).length;
+    const n = filledWith(container, colour(first)).length;
     expect(n).toBeGreaterThan(0);
-    expect(screen.getByTestId("progress")).not.toHaveTextContent(/^0%$/);
-
-    await user.click(screen.getByRole("radio", { name: "Eraser" }));
+    await user.click(undo);
+    expect(filledWith(container, colour(first))).toHaveLength(0);
     await user.click(piece(container, target));
-    expect(filledWith(container, colour(2))).toHaveLength(0);
-
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    expect(filledWith(container, colour(first))).toHaveLength(0);
     await user.click(undo);
-    expect(filledWith(container, colour(2))).toHaveLength(n);
-
-    await user.click(clear);
-    expect(filledWith(container, colour(2))).toHaveLength(0);
-    await user.click(undo);
-    expect(filledWith(container, colour(2))).toHaveLength(n);
+    expect(filledWith(container, colour(first))).toHaveLength(n);
   });
 
   it("shows mirror-line guides for the chosen symmetry", async () => {
     const user = userEvent.setup();
-    const { container } = render(<ColouringBoard mode="free" mandala={mandala} persist={false} />);
+    render(<ColouringBoard mandala={mandala} persist={false} />);
     await user.click(within(symmetryGroup()).getByRole("button", { name: "2 lines" }));
     const guides = screen.getByTestId("symmetry-guides");
     expect(guides.querySelectorAll("line")).toHaveLength(2);
     expect(guides).toHaveStyle({ opacity: "1" });
-    expect(container.querySelector("[data-testid=symmetry-guides]")).not.toBeNull();
   });
 
   it("saves progress and restores it on reload", async () => {
     const user = userEvent.setup();
-    const first = render(<ColouringBoard mode="free" mandala={mandala} />);
-    await user.click(piece(first.container, target));
-    const saved = loadProgress(DATE, "free");
+    const one = render(<ColouringBoard mandala={mandala} />);
+    await user.click(swatch(first));
+    await user.click(piece(one.container, target));
+    const saved = loadProgress(DATE, "guided");
     expect(Object.keys(saved?.fills ?? {}).length).toBeGreaterThan(0);
-    first.unmount();
-
-    const second = render(<ColouringBoard mode="free" mandala={mandala} />);
-    expect(filledWith(second.container, colour(0)).length).toBe(Object.keys(saved!.fills).length);
+    one.unmount();
+    const two = render(<ColouringBoard mandala={mandala} />);
+    expect(filledWith(two.container, colour(first)).length).toBe(Object.keys(saved!.fills).length);
   });
 
-  it("drops saved fills that don't belong to this mandala", () => {
-    saveProgress(DATE, { 0: 1, 999999: 1, 1: 99 }, "free");
-    const { container } = render(<ColouringBoard mode="free" mandala={mandala} />);
-    expect(paths(container).filter((p) => p.getAttribute("fill") !== "var(--paper)")).toHaveLength(
-      1,
-    );
-  });
-
-  it("remembers the symmetry preference across days", async () => {
+  it("remembers the symmetry preference across days", () => {
     savePreferences({ symmetry: 2 });
-    render(<ColouringBoard mode="free" mandala={mandala} />);
+    render(<ColouringBoard mandala={mandala} />);
     expect(within(symmetryGroup()).getByRole("button", { name: "2 lines" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -150,21 +135,22 @@ describe("ColouringBoard tracking", () => {
   const reports = () => fetchSpy.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
 
   it("reports nothing for simply opening the page", () => {
-    const { unmount } = render(<ColouringBoard mode="free" mandala={mandala} />);
+    const { unmount } = render(<ColouringBoard mandala={mandala} />);
     unmount();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("reports progress and symmetry when the page is hidden after colouring", async () => {
     const user = userEvent.setup();
-    const { container } = render(<ColouringBoard mode="free" mandala={mandala} />);
+    const { container } = render(<ColouringBoard mandala={mandala} />);
     await user.click(within(symmetryGroup()).getByRole("button", { name: "2 lines" }));
+    await user.click(swatch(first));
     await user.click(piece(container, target));
     window.dispatchEvent(new Event("pagehide"));
     expect(reports()).toHaveLength(1);
     expect(reports()[0]).toMatchObject({
       date: DATE,
-      mode: "free", // free colouring reports as "free"; guided as "colour"
+      mode: "colour",
       version: mandala.version,
       symmetryLines: 2,
       completed: false,
@@ -174,20 +160,15 @@ describe("ColouringBoard tracking", () => {
 
   it("does not track when tracking is off", async () => {
     const user = userEvent.setup();
-    const { container, unmount } = render(
-      <ColouringBoard mode="free" mandala={mandala} track={false} />,
-    );
+    const { container, unmount } = render(<ColouringBoard mandala={mandala} track={false} />);
+    await user.click(swatch(first));
     await user.click(piece(container, target));
     unmount();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
 
-describe("ColouringBoard (guided)", () => {
-  const targets = targetColours(mandala);
-  const first = targets[target];
-  const swatch = (i: number) =>
-    screen.getByRole("radio", { name: new RegExp(`^Colour ${i + 1}(, done)?$`) });
+describe("ColouringBoard guiding", () => {
   const tinted = (container: HTMLElement) =>
     paths(container).filter((p) => p.getAttribute("fill")?.startsWith("color-mix"));
 
@@ -259,16 +240,11 @@ describe("ColouringBoard (guided)", () => {
 });
 
 describe("ColouringBoard finishing", () => {
-  const targets = targetColours(mandala);
-  const first = targets[target];
   const done = () => screen.getByRole("button", { name: "I’m done" });
 
   it("finishing guided early reveals the rest of the design and shows the countdown", async () => {
     const user = userEvent.setup();
-    const onSwitchMode = vi.fn();
-    const { container } = render(
-      <ColouringBoard mandala={mandala} revealStepMs={0} onSwitchMode={onSwitchMode} />,
-    );
+    const { container } = render(<ColouringBoard mandala={mandala} revealStepMs={0} />);
     await user.click(screen.getByRole("radio", { name: new RegExp(`^Colour ${first + 1}`) }));
     await user.click(piece(container, target));
     await user.click(done());
@@ -282,9 +258,7 @@ describe("ColouringBoard finishing", () => {
     expect(loadDone(DATE, "guided")).not.toBeNull();
     // Taps no longer change anything.
     expect(screen.queryByRole("radiogroup", { name: "Colour" })).toBeNull();
-
-    await user.click(screen.getByRole("button", { name: "Colour it freely" }));
-    expect(onSwitchMode).toHaveBeenCalledWith("free");
+    expect(screen.queryByRole("button", { name: "Colour it freely" })).toBeNull();
   });
 
   it("reports an early finish with the real progress", async () => {
@@ -302,24 +276,22 @@ describe("ColouringBoard finishing", () => {
     vi.restoreAllMocks();
   });
 
-  it("opens finished on a later visit, and free colouring can carry on", async () => {
-    saveDone(DATE, "free");
-    const user = userEvent.setup();
-    render(<ColouringBoard mandala={mandala} mode="free" />);
+  it("opens finished on a later visit", async () => {
+    saveDone(DATE, "guided");
+    render(<ColouringBoard mandala={mandala} />);
     expect(await screen.findByText("Today’s mandala is complete")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Keep colouring" }));
-    expect(screen.getByRole("radiogroup", { name: "Colour" })).toBeInTheDocument();
-    expect(loadDone(DATE, "free")).toBeNull();
   });
 
   it("finishes by itself when every piece is coloured", async () => {
     const user = userEvent.setup();
-    const { container } = render(<ColouringBoard mandala={mandala} mode="free" persist={false} />);
-    // Full symmetry: one tap per distinct shape colours everything.
-    const covered = new Set<number>();
+    const { container } = render(<ColouringBoard mandala={mandala} persist={false} />);
+    // Full symmetry: tap each piece not yet in its colour, with the colour it wants.
     for (let i = 0; i < mandala.regions.length; i++) {
-      if (covered.has(i)) continue;
-      for (const j of index.orbit(i, mandala.symmetry)) covered.add(j);
+      if (screen.queryByText("Today’s mandala is complete")) break;
+      if (piece(container, i).getAttribute("fill") === colour(targets[i])) continue;
+      if (swatch(targets[i]).getAttribute("aria-checked") !== "true") {
+        await user.click(swatch(targets[i]));
+      }
       await user.click(piece(container, i));
     }
     expect(await screen.findByText("Today’s mandala is complete")).toBeInTheDocument();
@@ -335,36 +307,7 @@ describe("symmetryHint", () => {
   });
 });
 
-describe("ColouringBoard own colours (free)", () => {
-  it("colours pieces with your own colour, kept with today's colouring", async () => {
-    const user = userEvent.setup();
-    const first = render(<ColouringBoard mode="free" mandala={mandala} />);
-    expect(screen.queryByRole("radio", { name: /^Your colour/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Pick your own colour" }));
-    await user.click(screen.getByRole("button", { name: "Use this colour" }));
-    const own = screen.getByRole("radio", { name: /^Your colour oklch/ });
-    const css = own.style.background;
-    expect(own).toHaveAttribute("aria-checked", "true");
-    await user.click(piece(first.container, target));
-    expect(piece(first.container, target).getAttribute("fill")).toMatch(/^oklch/);
-    const saved = loadProgress(DATE, "free")!;
-    expect(saved.extra).toHaveLength(1);
-    expect(Object.values(saved.fills)).toContain(mandala.palette.colours.length);
-    first.unmount();
-
-    const second = render(<ColouringBoard mode="free" mandala={mandala} />);
-    expect(piece(second.container, target).getAttribute("fill")).toBe(saved.extra![0]);
-    expect(css).toBeTruthy();
-  });
-
-  it("guided colouring has no own colours", () => {
-    render(<ColouringBoard mandala={mandala} persist={false} />);
-    expect(screen.queryByRole("button", { name: "Pick your own colour" })).toBeNull();
-  });
-});
-
 describe("ColouringBoard swipes and forgiving taps", () => {
-  const targets = targetColours(mandala);
   const zoom = () => screen.getByTestId("zoom-pan");
   const ptr = (type: string, x: number, y: number, id = 1) =>
     fireEvent(
@@ -390,11 +333,11 @@ describe("ColouringBoard swipes and forgiving taps", () => {
     delete (document as { elementFromPoint?: unknown }).elementFromPoint;
   });
 
-  it("free: colours every piece the finger passes, as one undo step", async () => {
+  it("colours every glowing piece the finger passes, as one undo step", async () => {
     const user = userEvent.setup();
-    const { container } = render(<ColouringBoard mode="free" mandala={mandala} persist={false} />);
+    const { container } = render(<ColouringBoard mandala={mandala} persist={false} />);
     await user.click(within(symmetryGroup()).getByRole("button", { name: "No symmetry" }));
-    const pieces = [3, 9, 14];
+    const pieces = wantZero.slice(0, 3);
     layOut(container, row(pieces));
     swipeAcross(pieces.length);
     for (const i of pieces) expect(piece(container, i)).toHaveAttribute("fill", colour(0));
@@ -416,16 +359,16 @@ describe("ColouringBoard swipes and forgiving taps", () => {
 
   it("a second finger turns a swipe into a pinch: nothing more is coloured", async () => {
     const user = userEvent.setup();
-    const { container } = render(<ColouringBoard mode="free" mandala={mandala} persist={false} />);
+    const { container } = render(<ColouringBoard mandala={mandala} persist={false} />);
     await user.click(within(symmetryGroup()).getByRole("button", { name: "No symmetry" }));
-    const pieces = [3, 9, 14];
+    const pieces = wantZero.slice(0, 3);
     layOut(container, row(pieces));
     ptr("pointerdown", 10, 10);
     ptr("pointermove", 60, 10);
     ptr("pointerdown", 400, 400, 2);
     ptr("pointermove", 290, 10);
-    expect(piece(container, 3)).toHaveAttribute("fill", colour(0));
-    expect(piece(container, 14).getAttribute("fill")).not.toBe(colour(0));
+    expect(piece(container, pieces[0])).toHaveAttribute("fill", colour(0));
+    expect(piece(container, pieces[2]).getAttribute("fill")).not.toBe(colour(0));
   });
 
   it("guided: a near miss beside a small glowing piece colours it", () => {

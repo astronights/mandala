@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { returningPlayer, switchToFreeColouring } from "./helpers";
+import { returningPlayer } from "./helpers";
 
 const pieces = (page: Page) => page.locator("main svg[role=img] path[data-index]");
 const symmetry = (page: Page) => page.getByRole("group", { name: "Lines of symmetry" });
@@ -36,20 +36,31 @@ async function tapPiece(page: Page, index: string) {
   await page.mouse.click(point!.x, point!.y);
 }
 
-/** Pick a repeated motif piece away from the centre that is actually on top. */
+/**
+ * Pick a repeated motif piece away from the centre that is actually on top,
+ * selecting a colour it wants (so it glows).
+ */
 async function tapTarget(page: Page) {
-  const index = await page.evaluate(() => {
-    const svg = document.querySelector("main svg[role=img]")!;
-    const paths = Array.from(svg.querySelectorAll<SVGPathElement>("path[data-index]"));
-    for (const p of paths) {
-      if (!p.dataset.group?.endsWith("-motif") || !p.getAttribute("transform")) continue;
-      const r = p.getBoundingClientRect();
-      const x = r.left + r.width / 2;
-      const y = r.top + r.height / 2;
-      if (document.elementFromPoint(x, y) === p) return p.dataset.index!;
-    }
-    return null;
-  });
+  const find = () =>
+    page.evaluate(() => {
+      const svg = document.querySelector("main svg[role=img]")!;
+      const paths = Array.from(svg.querySelectorAll<SVGPathElement>("path[data-index]"));
+      for (const p of paths) {
+        if (!p.dataset.group?.endsWith("-motif") || !p.getAttribute("transform")) continue;
+        if (!p.getAttribute("fill")?.startsWith("color-mix")) continue;
+        const r = p.getBoundingClientRect();
+        const x = r.left + r.width / 2;
+        const y = r.top + r.height / 2;
+        if (document.elementFromPoint(x, y) === p) return p.dataset.index!;
+      }
+      return null;
+    });
+  let index = await find();
+  const swatches = page.getByRole("radio", { name: /^Colour \d+$/ });
+  for (let i = 0; index === null && i < (await swatches.count()); i++) {
+    await swatches.nth(i).click();
+    index = await find();
+  }
   expect(index).not.toBeNull();
   return { click: () => tapPiece(page, index!) };
 }
@@ -74,14 +85,10 @@ test("shows a single mandala for today and nothing to browse", async ({ page }) 
   await expect(page.getByText(/past days|coming up/i)).toHaveCount(0);
 });
 
-const freeColouring = (page: Page) => switchToFreeColouring(page);
-
 test("guided colouring fills pieces with the day's colours and points at the right one", async ({
   page,
 }) => {
-  await expect(
-    page.getByRole("group", { name: "How to colour" }).locator("[aria-pressed=true]"),
-  ).toHaveText("Guided");
+  await expect(page.getByRole("group", { name: "How to colour" })).toHaveCount(0);
   const selected = page.locator("main [role=radio][aria-checked=true]");
   const css = await selected.evaluate((el) => (el as HTMLElement).style.background);
 
@@ -147,7 +154,6 @@ test("guided colouring fills pieces with the day's colours and points at the rig
 });
 
 test("a tap at full symmetry colours many pieces; off colours one", async ({ page }) => {
-  await freeColouring(page);
   const target = await tapTarget(page);
   await target.click();
   const full = await colouredCount(page);
@@ -163,7 +169,6 @@ test("a tap at full symmetry colours many pieces; off colours one", async ({ pag
 });
 
 test("fewer lines of symmetry colour fewer pieces", async ({ page }) => {
-  await freeColouring(page);
   const target = await tapTarget(page);
   await target.click();
   const full = await colouredCount(page);
@@ -178,7 +183,6 @@ test("fewer lines of symmetry colour fewer pieces", async ({ page }) => {
 });
 
 test("colouring survives a reload, and so does the symmetry choice", async ({ page }) => {
-  await freeColouring(page);
   await symmetry(page).getByRole("button", { name: "2 lines" }).click();
   await (await tapTarget(page)).click();
   const before = await colouredCount(page);
@@ -217,7 +221,6 @@ test("loads without console errors", async ({ page }) => {
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.reload();
   await expect(pieces(page).first()).toBeVisible();
-  await freeColouring(page);
   await (await tapTarget(page)).click();
   expect(errors).toEqual([]);
 });

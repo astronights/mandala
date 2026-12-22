@@ -6,31 +6,28 @@ answers. Colouring stays on your device. It can be added to the home screen.
 
 - `/`: today's mandala, as a short daily ritual in two parts:
   1. **Trace**: one line at a time, from the centre out, the next line glows
-     softly. The ink flows along the line from your fingertip, mirrored all
-     round, so tracing one petal inks every matching petal. Crossing or
+     softly. The ink flows along the line from your fingertip, mirrored by
+     the lines of symmetry, so tracing one petal can ink every matching
+     petal. Crossing or
      sweeping over lines doesn't ink them. A nearly traced line finishes
      itself, with a gentle pulse (and a light buzz on Android); tiny lines
      join the next one. Lines are in the theme's ink (dark on light, light on
      dark), and finishing moves on to colouring by itself. **Skip to
      colouring** is there for days you just want to colour, and the skip is
      remembered.
-  2. **Colour**: **Guided** (the day's colours: pick one, the pieces that want
-     it glow) or **Free** (any of the day's colours, anywhere), switched by a
-     toggle in the steps bar. Tap a piece or **swipe** across several (one
-     swipe is one undo step); in guided mode a near miss beside a small
-     glowing piece still colours it. Your tracing becomes the mandala's lines:
-     the mandala's own lines fade underneath it.
+  2. **Colour** with the day's colours: pick one, and the pieces that want it
+     glow. Tap a piece or **swipe** across several (one swipe is one undo
+     step); a near miss beside a small glowing piece still colours it, and a
+     wrong piece points at the colour it wants. Your tracing becomes the
+     mandala's lines: the mandala's own lines fade underneath it.
 
-  **Lines of symmetry** (colouring) are off by default: one piece at a time
-  until you choose some, and then your choice is remembered.
-
-  Free colouring also has a **"+"** for your own colours: soft tones by
-  default, or any colour. Today's own colours are kept with the day's work,
-  and your last three are offered again on later days.
+  **Lines of symmetry** (one choice, shared by tracing and colouring) are off
+  by default: one line or piece at a time until you choose some, and then
+  your choice is remembered.
 
   "I'm done" (or colouring every piece) finishes the day: the mandala blooms,
   "Mandala No. 34 is complete", and a countdown shows when tomorrow's arrives.
-  Guided and Free each keep their own colouring for the day. One finger
+  One finger
   colours or traces; two fingers pinch to zoom and move around.
 
 - `/admin`: **Activity** (players, finishers, time, symmetry use, completion by

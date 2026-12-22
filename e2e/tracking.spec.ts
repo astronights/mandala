@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { returningPlayer } from "./helpers";
+import { glowingPoint, returningPlayer } from "./helpers";
 
 test("reports anonymous progress after colouring, and nothing for just visiting", async ({
   page,
@@ -10,16 +10,17 @@ test("reports anonymous progress after colouring, and nothing for just visiting"
     await route.fulfill({ status: 204 });
   });
 
-  await returningPlayer(page, { draw: "skip", colour: "free" });
+  await returningPlayer(page, { draw: "skip", colour: "guided" });
   await page.goto("/");
   await expect(page.locator("main svg path[data-index]").first()).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
   expect(reports).toHaveLength(0);
 
-  await page.locator('main svg path[data-group="r0-base"]').click({ force: true });
+  const at = await glowingPoint(page);
+  await page.mouse.click(at.x, at.y);
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
   await expect.poll(() => reports.length).toBe(1);
-  expect(reports[0]).toMatchObject({ mode: "free", version: 1, completed: false });
+  expect(reports[0]).toMatchObject({ mode: "colour", version: 1, completed: false });
   expect(String(reports[0].deviceId)).toMatch(/^[0-9a-f-]{36}$/);
   expect(Number(reports[0].progress)).toBeGreaterThan(0);
 });
@@ -33,9 +34,11 @@ test("sends nothing when the browser asks not to be tracked", async ({ page }) =
     sent++;
     return route.fulfill({ status: 204 });
   });
-  await returningPlayer(page, { draw: "skip", colour: "free" });
+  await returningPlayer(page, { draw: "skip", colour: "guided" });
   await page.goto("/");
-  await page.locator('main svg path[data-group="r0-base"]').click({ force: true });
+  await expect(page.locator("main svg path[data-index]").first()).toBeVisible();
+  const at = await glowingPoint(page);
+  await page.mouse.click(at.x, at.y);
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
   await page.waitForTimeout(300);
   expect(sent).toBe(0);
