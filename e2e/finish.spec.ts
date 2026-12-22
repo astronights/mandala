@@ -99,6 +99,16 @@ test("free drawing mirrors a stroke, then carries it into colouring", async ({
   await page.reload();
   await expect(page.getByTestId("stroke-count")).toHaveText("1 stroke");
   await page.getByRole("button", { name: "Colour it →" }).click();
+  // Next you colour the shapes you drew. Mirrored copies of one line may or may
+  // not cross to close a shape; with nothing closed, colour the mandala instead.
+  const surface2 = page.getByTestId("colour-drawing-surface");
+  const none = page.getByText(/no closed shapes/);
+  await expect(surface2.or(none)).toBeVisible();
+  if (await surface2.isVisible()) {
+    await expect(page.getByTestId("strokes").locator("path")).toHaveCount(copies);
+    return;
+  }
+  await page.getByRole("button", { name: "Colour today’s mandala instead" }).click();
   // The drawing stays on top while colouring, and taps pass through it.
   await expect(page.getByTestId("drawing-layer").locator("path")).toHaveCount(copies);
   await expect(page.getByRole("radiogroup", { name: "Colour" })).toBeVisible();

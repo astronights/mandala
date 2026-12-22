@@ -13,7 +13,6 @@ import {
   decodePoints,
   drawReducer,
   initialDraw,
-  makeFill,
   makeStroke,
   strokePath,
   symmetryTransforms,
@@ -35,7 +34,6 @@ import { FinishPanel } from "./FinishPanel";
 import { FillImage } from "./FillImage";
 import { OwnColourSheet, OwnColourSwatches } from "./OwnColour";
 import { addRecent, MAX_RECENT } from "@/lib/colours";
-import { checkFill } from "@/lib/fill";
 import { MandalaSvg } from "./MandalaSvg";
 import { SymmetryPicker } from "./SymmetryPicker";
 import { ZoomPan } from "./ZoomPan";
@@ -92,13 +90,10 @@ export function DrawBoard({
 
   const [state, dispatch] = useReducer(drawReducer, undefined, () => initialDraw());
   const [colour, setColour] = useState(0);
-  const [tool, setTool] = useState<"brush" | "fill">("brush");
-  const [fillNote, setFillNote] = useState<string | null>(null);
   // Your own colours used today (colour indices after the palette), recent ones, the picker.
   const [extra, setExtra] = useState<string[]>([]);
   const [recent, setRecent] = useState<string[]>([]);
   const [picking, setPicking] = useState(false);
-  const tap = useRef<{ id: number; start: Point } | null>(null);
   const [lines, setLines] = useState(n);
   const [current, setCurrent] = useState<Point[] | null>(null);
   const [loaded, setLoaded] = useState(!persist);
@@ -176,19 +171,13 @@ export function DrawBoard({
     pointers.current.add(e.pointerId);
     if (done) return;
     if (pointers.current.size > 1) {
-      // A second finger means pinch: drop the stroke (or fill) in progress.
+      // A second finger means pinch: drop the stroke in progress.
       drawing.current = null;
-      tap.current = null;
       setCurrent(null);
       return;
     }
     const p = toView(svgOf(e), e.clientX, e.clientY);
     if (!p) return;
-    if (tool === "fill") {
-      // Fill on release, so the start of a pinch never fills.
-      tap.current = { id: e.pointerId, start: p };
-      return;
-    }
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     drawing.current = { id: e.pointerId, points: [p] };
     setCurrent([p]);
@@ -207,22 +196,6 @@ export function DrawBoard({
 
   const onPointerUp = (e: PointerEvent<SVGRectElement>) => {
     pointers.current.delete(e.pointerId);
-    const t = tap.current;
-    if (t && t.id === e.pointerId) {
-      tap.current = null;
-      const p = toView(svgOf(e), e.clientX, e.clientY);
-      if (p && Math.hypot(p[0] - t.start[0], p[1] - t.start[1]) < 8) {
-        const check = checkFill(t.start, state.strokes);
-        if (check === "ok") {
-          dispatch({ type: "fill", fill: makeFill(t.start, colour, lines, state.strokes.length) });
-          setFillNote(null);
-          report();
-        } else if (check === "open") {
-          setFillNote("That shape isn’t closed yet: join its lines first");
-        }
-      }
-      return;
-    }
     const d = drawing.current;
     if (!d || d.id !== e.pointerId) return;
     drawing.current = null;
@@ -233,7 +206,6 @@ export function DrawBoard({
 
   const onPointerCancel = (e: PointerEvent<SVGRectElement>) => {
     pointers.current.delete(e.pointerId);
-    if (tap.current?.id === e.pointerId) tap.current = null;
     if (drawing.current?.id === e.pointerId) {
       drawing.current = null;
       setCurrent(null);
@@ -299,7 +271,7 @@ export function DrawBoard({
                   height={2 * VIEW_RADIUS}
                   fill="transparent"
                   data-testid="draw-surface"
-                  style={{ cursor: tool === "fill" ? "cell" : "crosshair" }}
+                  style={{ cursor: "crosshair" }}
                   onPointerDown={onPointerDown}
                   onPointerMove={onPointerMove}
                   onPointerUp={onPointerUp}
@@ -320,59 +292,30 @@ export function DrawBoard({
           />
         ) : (
           <>
-            <p className={styles.nudgeText} aria-live="polite">
-              {tool === "fill" ? (fillNote ?? "Tap inside a shape you drew to fill it") : ""}
-            </p>
-            <div className={styles.toolRow}>
-              <div className={styles.tools} role="group" aria-label="Tool">
+            <div
+              className={`${styles.palette} ${styles.scrolling}`}
+              role="radiogroup"
+              aria-label="Colour"
+            >
+              {palette.map((c, i) => (
                 <button
+                  key={i}
                   type="button"
-                  aria-pressed={tool === "brush"}
-                  aria-label="Brush"
-                  className={styles.tool}
-                  onClick={() => setTool("brush")}
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden>
-                    <path d="M4 20c2 0 4-1 4-3s-2-3-2-3l9-9 3 3-9 9" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={tool === "fill"}
-                  aria-label="Fill"
-                  className={styles.tool}
-                  onClick={() => setTool("fill")}
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden>
-                    <path d="M5 11l7-7 7 7-7 7-7-7zM20 15c0 1.5-1 2.5-1 2.5s-1-1-1-2.5 1-2.5 1-2.5 1 1 1 2.5z" />
-                  </svg>
-                </button>
-              </div>
-              <div
-                className={`${styles.palette} ${styles.scrolling}`}
-                role="radiogroup"
-                aria-label="Colour"
-              >
-                {palette.map((c, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    role="radio"
-                    aria-checked={colour === i}
-                    aria-label={`Colour ${i + 1}`}
-                    className={styles.swatch}
-                    style={{ background: c.css }}
-                    onClick={() => setColour(i)}
-                  />
-                ))}
-                <OwnColourSwatches
-                  colours={ownShown}
-                  selected={colour >= palette.length ? extra[colour - palette.length] : null}
-                  onSelect={chooseOwn}
-                  onAdd={() => setPicking(true)}
-                  swatchClass={styles.swatch}
+                  role="radio"
+                  aria-checked={colour === i}
+                  aria-label={`Colour ${i + 1}`}
+                  className={styles.swatch}
+                  style={{ background: c.css }}
+                  onClick={() => setColour(i)}
                 />
-              </div>
+              ))}
+              <OwnColourSwatches
+                colours={ownShown}
+                selected={colour >= palette.length ? extra[colour - palette.length] : null}
+                onSelect={chooseOwn}
+                onAdd={() => setPicking(true)}
+                swatchClass={styles.swatch}
+              />
             </div>
 
             <SymmetryPicker

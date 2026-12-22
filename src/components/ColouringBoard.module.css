@@ -317,52 +317,25 @@
   color: var(--muted);
 }
 
-/* Free draw: Brush | Fill beside the (scrolling) palette. */
-.toolRow {
+/* Colouring your own drawing, when it has no closed shapes yet. */
+.emptyDrawing {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.toolRow > [role="radiogroup"] {
-  flex: 1;
-  min-width: 0;
-}
-
-.tools {
-  flex: none;
-  display: flex;
-  padding: 3px;
-  border-radius: 999px;
-  border: 1px solid var(--hairline);
-  background: var(--surface);
-}
-
-.tool {
-  width: 38px;
-  height: 38px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
+  gap: 12px;
+  text-align: center;
   color: var(--muted);
-  cursor: pointer;
+  font-size: 14px;
 }
 
-.tool[aria-pressed="true"] {
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: 0 1px 2px var(--hairline);
+.emptyDrawing p {
+  margin: 0;
 }
 
-.tool svg {
-  width: 20px;
-  height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 16px;
 }

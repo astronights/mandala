@@ -130,61 +130,10 @@ describe("drawHint", () => {
   });
 });
 
-describe("DrawBoard fills and own colours", () => {
-  const box: [number, number][] = [
-    [-60, -260],
-    [60, -260],
-    [60, -140],
-    [-60, -140],
-    [-60, -260],
-  ];
-  const symmetryOff = async (user: ReturnType<typeof userEvent.setup>) => {
-    const group = screen.getByRole("group", { name: "Lines of symmetry" });
-    await user.click(within(group).getByRole("button", { name: "No symmetry" }));
-  };
-  const tapAt = (
-    ptr: (t: string, id: number, x: number, y: number) => void,
-    x: number,
-    y: number,
-  ) => {
-    ptr("pointerdown", 7, x, y);
-    ptr("pointerup", 7, x, y);
-  };
-
-  it("fills a closed shape with the bucket, and only closed shapes", async () => {
-    const user = userEvent.setup();
-    const { stroke, ptr } = setup();
-    await symmetryOff(user);
-    stroke(box);
-    await user.click(screen.getByRole("button", { name: "Fill" }));
-    expect(screen.getByText("Tap inside a shape you drew to fill it")).toBeInTheDocument();
-
-    tapAt(ptr, 0, 300); // the open background
-    expect(screen.getByText(/isn’t closed yet/)).toBeInTheDocument();
-    expect(loadDrawingDay(DATE).fills).toHaveLength(0);
-
-    tapAt(ptr, -60, -200); // on the line itself: nothing
-    expect(loadDrawingDay(DATE).fills).toHaveLength(0);
-
-    tapAt(ptr, 0, -200); // inside
-    expect(loadDrawingDay(DATE).fills).toEqual([{ c: 0, x: 0, y: -400, k: 0, n: 1 }]);
-
-    await user.click(screen.getByRole("button", { name: "Undo" }));
-    expect(loadDrawingDay(DATE).fills).toHaveLength(0);
-  });
-
-  it("drawing with the bucket never adds a stroke, and a pinch never fills", async () => {
-    const user = userEvent.setup();
-    const { stroke, ptr } = setup();
-    await symmetryOff(user);
-    stroke(box);
-    await user.click(screen.getByRole("button", { name: "Fill" }));
-    ptr("pointerdown", 1, 0, -200);
-    ptr("pointerdown", 2, 100, 100);
-    ptr("pointerup", 1, 0, -200);
-    ptr("pointerup", 2, 100, 100);
-    expect(loadDrawingDay(DATE).fills).toHaveLength(0);
-    expect(screen.getByTestId("stroke-count")).toHaveTextContent("1 stroke");
+describe("DrawBoard own colours", () => {
+  it("has no paint bucket: colouring your drawing is the next step", () => {
+    setup();
+    expect(screen.queryByRole("button", { name: "Fill" })).toBeNull();
   });
 
   it("adds your own colour to today's palette and remembers it for later days", async () => {

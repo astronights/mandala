@@ -181,3 +181,28 @@ describe("fills", () => {
     [null, false],
   ])("validates %j → %s", (v, ok) => expect(isFill(v)).toBe(ok));
 });
+
+describe("colouring your drawing", () => {
+  const a: Stroke = { c: 0, k: 0, p: [0, 0, 2, 2] };
+  const f = (c: number) => makeFill([0, 0], c, 0, 1);
+
+  it("merges a swipe's fills into one undo step", () => {
+    let s = drawReducer(initialDraw([a]), { type: "fill", fill: f(1) });
+    s = drawReducer(s, { type: "fill", fill: f(2), merge: true });
+    s = drawReducer(s, { type: "fill", fill: f(3), merge: true });
+    expect(s.fills).toHaveLength(3);
+    s = drawReducer(s, { type: "undo" });
+    expect(s.fills).toHaveLength(0);
+    expect(s.strokes).toEqual([a]);
+  });
+
+  it("clears the colour but keeps the lines", () => {
+    const empty = initialDraw([a]);
+    expect(drawReducer(empty, { type: "clearFills" })).toBe(empty);
+    let s = drawReducer(empty, { type: "fill", fill: f(1) });
+    s = drawReducer(s, { type: "clearFills" });
+    expect(s).toMatchObject({ strokes: [a], fills: [] });
+    s = drawReducer(s, { type: "undo" });
+    expect(s.fills).toHaveLength(1);
+  });
+});

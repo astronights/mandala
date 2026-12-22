@@ -18,6 +18,7 @@ import {
 } from "@/lib/storage/progress";
 import { ColouringBoard } from "./ColouringBoard";
 import { DrawBoard, StrokeCopies } from "./DrawBoard";
+import { DrawingColourBoard } from "./DrawingColourBoard";
 import { FillImage } from "./FillImage";
 import { TraceBoard } from "./TraceBoard";
 import styles from "./Journey.module.css";
@@ -26,7 +27,8 @@ import styles from "./Journey.module.css";
  * The day's journey: draw the mandala (trace it, draw freely, or skip),
  * then colour it (the day's colours, or your own). It starts as Trace, then
  * the day's colours; a toggle in the steps bar switches either, and choices
- * are remembered, so tomorrow starts the way today went.
+ * are remembered, so tomorrow starts the way today went. After drawing
+ * freely, colouring fills the shapes you drew instead of the mandala's.
  */
 
 /** How strongly bucket fills show over the colouring. */
@@ -124,11 +126,14 @@ function Steps({
   onGo,
   onDraw,
   onColour,
+  ownDrawing,
 }: {
   flow: DayFlow;
   onGo: (s: Step) => void;
   onDraw: (d: DrawStyle) => void;
   onColour: (c: ColourStyle) => void;
+  /** Colouring your own drawing: there is only one way, so no toggle. */
+  ownDrawing: boolean;
 }) {
   const current = flow.step;
   const item = (step: Step, n: number, name: string) => (
@@ -157,7 +162,7 @@ function Steps({
           value={flow.draw}
           onChange={onDraw}
         />
-      ) : (
+      ) : ownDrawing ? null : (
         <Toggle
           label="How to colour"
           options={[
@@ -179,6 +184,8 @@ interface Props {
 export function Journey({ mandala }: Props) {
   const date = mandala.date;
   const [flow, setFlowState] = useState<DayFlow | null>(null);
+  // A free drawing with nothing closed to colour: colour the day's mandala instead.
+  const [mandalaInstead, setMandalaInstead] = useState(false);
 
   useEffect(() => {
     // Saved journeys and preferences live on the device.
@@ -217,11 +224,23 @@ export function Journey({ mandala }: Props) {
   };
 
   const number = mandalaNumber(date);
+  // After drawing freely, you colour the shapes you drew.
+  const ownDrawing = flow.step === "colour" && flow.draw === "free" && !mandalaInstead;
   let body;
   if (flow.step === "draw" && flow.draw === "free") {
     body = <DrawBoard key={`${date}:free`} mandala={mandala} onNext={toColour} />;
   } else if (flow.step === "draw") {
     body = <TraceBoard key={`${date}:trace`} mandala={mandala} onNext={toColour} />;
+  } else if (ownDrawing) {
+    body = (
+      <DrawingColourBoard
+        key={`${date}:own`}
+        mandala={mandala}
+        finishTitle={number ? `Mandala No. ${number} is complete` : undefined}
+        onBackToDrawing={() => update({ step: "draw" })}
+        onColourMandala={() => setMandalaInstead(true)}
+      />
+    );
   } else {
     const colour = flow.colour ?? "guided";
     body = (
@@ -238,7 +257,13 @@ export function Journey({ mandala }: Props) {
 
   return (
     <>
-      <Steps flow={flow} onGo={go} onDraw={chooseDraw} onColour={chooseColour} />
+      <Steps
+        flow={flow}
+        onGo={go}
+        onDraw={chooseDraw}
+        onColour={chooseColour}
+        ownDrawing={ownDrawing}
+      />
       {body}
     </>
   );

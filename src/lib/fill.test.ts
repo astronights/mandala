@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { encodePoints, makeFill, type Point, type Stroke } from "./draw";
-import { canFill, checkFill, fillMask, flood, paintFills, SIZE, wallMask } from "./fill";
+import {
+  canFill,
+  checkFill,
+  fillMask,
+  flood,
+  paintFills,
+  shapeAt,
+  shapeMap,
+  shapesFilledFrom,
+  SIZE,
+  wallMask,
+} from "./fill";
 
 const count = (m: Uint8Array) => m.reduce((n, v) => n + v, 0);
 const stroke = (pts: Point[], k = 0, c = 0): Stroke => ({ c, k, p: encodePoints(pts) });
@@ -131,5 +142,40 @@ describe("paintFills", () => {
     expect(paintFills([], [], () => [0, 0, 0])).toBeNull();
     const px = paintFills([makeFill([0, 0], 9, 0, 0)], [], () => null)!;
     expect(px.some((v) => v !== 0)).toBe(false);
+  });
+});
+
+describe("shapeMap", () => {
+  it("numbers each closed shape, and leaves lines and the open background unnumbered", () => {
+    const strokes = [square(0, -200, 60), square(0, 200, 60)];
+    const map = shapeMap(strokes);
+    expect(map.count).toBe(2);
+    const a = shapeAt(map, [0, -200]);
+    const b = shapeAt(map, [0, 200]);
+    expect(a).toBeGreaterThan(0);
+    expect(b).toBeGreaterThan(0);
+    expect(a).not.toBe(b);
+    expect(shapeAt(map, [0, 0])).toBe(0); // background
+    expect(shapeAt(map, [-60, -200])).toBe(0); // on a line
+    expect(shapeAt(map, [499, 499])).toBe(0); // outside the circle
+    expect(shapeAt(map, [-900, 0])).toBe(0); // off the grid
+  });
+
+  it("has no shapes for an empty drawing or one with only open lines", () => {
+    expect(shapeMap([]).count).toBe(0);
+    const line = stroke([
+      [-100, 0],
+      [100, 0],
+    ]);
+    expect(shapeMap([line]).count).toBe(0);
+  });
+
+  it("finds every mirrored shape a symmetric fill colours", () => {
+    const strokes = [square(0, -200, 60, 4)];
+    const map = shapeMap(strokes);
+    expect(map.count).toBe(4); // a square centred on a mirror line is its own mirror copy
+    expect(shapesFilledFrom(map, [0, -200], 4)).toHaveLength(4);
+    expect(shapesFilledFrom(map, [0, -200], 0)).toHaveLength(1);
+    expect(shapesFilledFrom(map, [0, 0], 4)).toHaveLength(0);
   });
 });

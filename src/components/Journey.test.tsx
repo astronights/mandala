@@ -4,6 +4,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateMandala } from "@/lib/mandala";
 import { encodeInked, TRACE_MODEL_VERSION, traceModelFor } from "@/lib/trace";
+import { encodePoints } from "@/lib/draw";
 import {
   loadFlow,
   loadPreferences,
@@ -115,14 +116,34 @@ describe("Journey", () => {
     expect(path.getAttribute("d")).toMatch(/^M/);
   });
 
-  it("shows today's free drawing on top while colouring", async () => {
-    saveDrawing(DATE, [{ c: 1, k: 4, p: [0, -100, 0, -200] }]);
-    savePreferences({ draw: "free", colour: "free" });
+  it("after drawing freely, colours the shapes you drew, with no guided toggle", async () => {
+    const box: [number, number][] = [
+      [-50, -250],
+      [50, -250],
+      [50, -150],
+      [-50, -150],
+      [-50, -250],
+    ];
+    saveDrawing(DATE, [{ c: 1, k: 0, p: encodePoints(box) }]);
+    savePreferences({ draw: "free", colour: "guided" });
     const user = userEvent.setup();
     render(<Journey mandala={mandala} />);
     await user.click(await screen.findByRole("button", { name: "Colour it →" }));
+    expect(screen.getByTestId("colour-drawing-surface")).toBeInTheDocument();
+    expect(screen.getByTestId("shape-count")).toHaveTextContent("0 of 1 shape");
+    expect(screen.queryByRole("group", { name: "How to colour" })).toBeNull();
+  });
+
+  it("a free drawing with nothing closed can colour the day's mandala instead", async () => {
+    saveDrawing(DATE, [{ c: 1, k: 0, p: [0, -100, 0, -200] }]);
+    savePreferences({ draw: "free", colour: "guided" });
+    const user = userEvent.setup();
+    render(<Journey mandala={mandala} />);
+    await user.click(await screen.findByRole("button", { name: "Colour it →" }));
+    await user.click(screen.getByRole("button", { name: "Colour today’s mandala instead" }));
+    expect(screen.getByRole("group", { name: "How to colour" })).toBeInTheDocument();
     const layer = await screen.findByTestId("drawing-layer");
-    expect(layer.querySelectorAll("path")).toHaveLength(8); // 4 lines: 4 rotations × mirror
+    expect(layer.querySelectorAll("path")).toHaveLength(1);
   });
 
   it("finishing names the mandala by its number", async () => {

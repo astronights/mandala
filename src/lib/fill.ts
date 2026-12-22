@@ -182,3 +182,70 @@ export function paintFills(
   }
   return pixels;
 }
+
+/**
+ * Every closed shape in a drawing, labelled: `labels[pixel]` is a shape id
+ * (1, 2, …), or 0 for lines, the open background and anything outside the
+ * circle. Used to colour your own drawing: a tap or swipe finds its shape
+ * without flooding.
+ */
+export interface ShapeMap {
+  labels: Int32Array;
+  /** How many closed shapes there are. */
+  count: number;
+}
+
+export function shapeMap(strokes: Stroke[]): ShapeMap {
+  const walls = wallMask(strokes);
+  const outside = outsideMask();
+  const labels = new Int32Array(SIZE * SIZE); // 0 unvisited/none, -1 open, >0 closed
+  const stack = new Int32Array(SIZE * SIZE);
+  const members: number[] = [];
+  let next = 1;
+  for (let start = 0; start < labels.length; start++) {
+    if (walls[start] || labels[start]) continue;
+    // Flood this region, noting whether it reaches the circle's edge.
+    let top = 0;
+    let open = false;
+    stack[top++] = start;
+    labels[start] = -2; // in progress
+    members.length = 0;
+    while (top) {
+      const i = stack[--top];
+      members.push(i);
+      const x = i % SIZE;
+      const neighbours = [x > 0 ? i - 1 : -1, x < SIZE - 1 ? i + 1 : -1, i - SIZE, i + SIZE];
+      for (const j of neighbours) {
+        if (j < 0 || j >= labels.length) {
+          open = true;
+          continue;
+        }
+        if (outside[j]) open = true;
+        if (walls[j] || labels[j]) continue;
+        labels[j] = -2;
+        stack[top++] = j;
+      }
+    }
+    const id = open ? -1 : next++;
+    for (const i of members) labels[i] = id;
+  }
+  for (let i = 0; i < labels.length; i++) if (labels[i] < 0) labels[i] = 0;
+  return { labels, count: next - 1 };
+}
+
+/** The closed shape at a view point, or 0. */
+export function shapeAt(map: ShapeMap, p: Point): number {
+  const [x, y] = toPx(p);
+  const i = Math.floor(y) * SIZE + Math.floor(x);
+  return i >= 0 && i < SIZE * SIZE && x >= 0 && x < SIZE ? map.labels[i] : 0;
+}
+
+/** The closed shapes a fill seeded at `p` with `k` lines of symmetry colours. */
+export function shapesFilledFrom(map: ShapeMap, p: Point, k: number): number[] {
+  const ids = new Set<number>();
+  for (const q of symmetricCopies(p, k)) {
+    const id = shapeAt(map, q);
+    if (id) ids.add(id);
+  }
+  return [...ids];
+}

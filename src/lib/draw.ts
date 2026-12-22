@@ -171,7 +171,10 @@ export interface DrawState extends DrawSnapshot {
 
 export type DrawAction =
   | { type: "add"; stroke: Stroke }
-  | { type: "fill"; fill: Fill }
+  /** `merge`: part of the same swipe as the previous fill: one undo step. */
+  | { type: "fill"; fill: Fill; merge?: boolean }
+  /** Remove the colour, keep the lines. */
+  | { type: "clearFills" }
   | { type: "undo" }
   | { type: "redo" }
   | { type: "clear" }
@@ -196,8 +199,13 @@ export function drawReducer(state: DrawState, action: DrawAction): DrawState {
   switch (action.type) {
     case "add":
       return commit({ strokes: [...state.strokes, action.stroke], fills: state.fills });
-    case "fill":
-      return commit({ strokes: state.strokes, fills: [...state.fills, action.fill] });
+    case "fill": {
+      const next = { strokes: state.strokes, fills: [...state.fills, action.fill] };
+      if (action.merge && state.past.length) return { ...next, past: state.past, future: [] };
+      return commit(next);
+    }
+    case "clearFills":
+      return state.fills.length ? commit({ strokes: state.strokes, fills: [] }) : state;
     case "undo": {
       if (!state.past.length) return state;
       const prev = state.past[state.past.length - 1];

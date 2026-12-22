@@ -41,7 +41,7 @@ async function tap(page: Page, p: { x: number; y: number }, touch: boolean) {
   else await page.mouse.click(p.x, p.y);
 }
 
-test("free drawing: your own colour, a fill inside a closed shape, carried into colouring", async ({
+test("free drawing, then colouring inside the shapes you drew, with your own colour", async ({
   page,
   isMobile,
 }) => {
@@ -65,21 +65,20 @@ test("free drawing: your own colour, a fill inside a closed shape, carried into 
     "true",
   );
 
-  await page.getByRole("button", { name: "Fill" }).click();
-  await tap(page, outside, isMobile);
-  await expect(page.getByText(/isn’t closed yet/)).toBeVisible();
-  await expect(page.getByTestId("fills")).toHaveCount(0);
+  // Colouring comes next, inside the shapes you drew.
+  await page.getByRole("button", { name: "Colour it →" }).click();
+  await expect(page.getByTestId("colour-drawing-surface")).toBeVisible();
+  await expect(page.getByRole("group", { name: "How to colour" })).toHaveCount(0);
+  // Today's own colour is in the colouring palette too, and still selected.
+  await page.getByRole("radio", { name: /^Your colour oklch/ }).click();
 
+  await tap(page, outside, isMobile); // the open background never fills
+  await expect(page.getByTestId("fills")).toHaveCount(0);
   await tap(page, inside, isMobile);
   await expect(page.getByTestId("fills")).toHaveCount(1);
+  await expect(page.getByTestId("shape-count")).not.toHaveText(/^0 of/);
 
   await page.reload();
+  await expect(page.getByTestId("colour-drawing-surface")).toBeVisible();
   await expect(page.getByTestId("fills")).toHaveCount(1);
-
-  await page.getByRole("button", { name: "Colour it →" }).click();
-  await expect(page.getByTestId("drawing-layer").getByTestId("fills")).toHaveCount(1);
-  // See-through, so the colouring shows inside filled shapes.
-  await expect(page.getByTestId("fills-layer")).toHaveAttribute("opacity", "0.45");
-  // Today's own colour is in the colouring palette too.
-  await expect(page.getByRole("radio", { name: /^Your colour oklch/ })).toHaveCount(1);
 });

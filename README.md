@@ -8,14 +8,18 @@ answers. Colouring stays on your device. It can be added to the home screen.
   1. **Draw** (optional): **Trace** the day's faint lines, which ink in as
      your finger follows them (finishing moves on to colouring by itself);
      or **draw
-     freely** over a faint stencil, with a **paint bucket** that fills the
-     shapes you've closed (the open background never fills);
-     or skip it.
+     freely** over a faint stencil; or skip it.
   2. **Colour**: **Guided** (the day's colours: pick one, the pieces that want
      it glow) or **Free** (any of the day's colours, anywhere). Tap a piece or
      **swipe** across several (one swipe is one undo step); in guided mode a
      near miss beside a small glowing piece still colours it. Your drawing
      stays on top while you colour.
+
+     After **drawing freely**, colouring is about your drawing instead: tap
+     inside a shape you closed (or swipe across several) to fill it, mirrored
+     by the lines of symmetry. The open background never fills, and the
+     day's mandala stays a faint stencil. With nothing closed yet, it offers
+     to go back to drawing or to colour the day's mandala instead.
 
   **Lines of symmetry** are off by default: everything is one piece or one
   stroke at a time until you choose some, and then your choice is remembered.
