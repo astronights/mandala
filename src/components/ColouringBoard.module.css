@@ -206,6 +206,8 @@
 }
 
 .doneButton {
+  flex: none;
+  white-space: nowrap;
   min-height: 40px;
   padding: 0 16px;
   border-radius: 999px;
@@ -310,6 +312,7 @@
 
 .progressNote {
   margin-right: auto;
+  min-width: 0;
   font-size: 13px;
   color: var(--muted);
 }

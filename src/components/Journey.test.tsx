@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateMandala } from "@/lib/mandala";
 import { encodeInked, TRACE_MODEL_VERSION, traceModelFor } from "@/lib/trace";
@@ -24,68 +24,68 @@ const steps = () => screen.getByRole("navigation", { name: "Today’s steps" });
 const current = () => steps().querySelector("[aria-current=step]")!.textContent;
 
 describe("Journey", () => {
-  it("first asks how to draw, offering a skip", async () => {
+  const toggle = (name: string) => screen.getByRole("group", { name });
+
+  it("starts straight away on tracing, then the day's colours: no choices to make", async () => {
+    const user = userEvent.setup();
     render(<Journey mandala={mandala} />);
-    expect(
-      await screen.findByRole("heading", { name: "First, draw today’s mandala" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("trace-surface")).toBeInTheDocument();
     expect(current()).toMatch(/^1Draw$/);
-    expect(screen.getByRole("button", { name: /Trace today’s lines/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Draw freely/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Skip drawing today" })).toBeInTheDocument();
-  });
-
-  it("goes trace → colour choice → guided colouring, remembering each choice", async () => {
-    const user = userEvent.setup();
-    render(<Journey mandala={mandala} />);
-    await user.click(await screen.findByRole("button", { name: /Trace today’s lines/ }));
-    expect(screen.getByTestId("trace-surface")).toBeInTheDocument();
-    expect(current()).toMatch(/Draw · Trace/);
-
+    expect(within(toggle("How to draw")).getByRole("button", { name: "Trace" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await user.click(screen.getByRole("button", { name: "Colour it →" }));
-    expect(screen.getByRole("heading", { name: "Now, colour it" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Today’s colours/ }));
     expect(screen.getByRole("radiogroup", { name: "Colour" })).toBeInTheDocument();
-    expect(current()).toMatch(/Colour · Guided/);
-
-    expect(loadPreferences()).toMatchObject({ draw: "trace", colour: "guided" });
-    expect(loadFlow(DATE)).toMatchObject({ step: "colour", draw: "trace", colour: "guided" });
+    expect(within(toggle("How to colour")).getByRole("button", { name: "Guided" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
-  it("skipping drawing goes straight to colouring", async () => {
+  it("the toggles switch how each step is done, and are remembered", async () => {
     const user = userEvent.setup();
     render(<Journey mandala={mandala} />);
-    await user.click(await screen.findByRole("button", { name: "Skip drawing today" }));
-    expect(screen.getByRole("heading", { name: "Now, colour it" })).toBeInTheDocument();
-    // Going back to a skipped drawing offers the choice again.
+    await screen.findByTestId("trace-surface");
+    await user.click(within(toggle("How to draw")).getByRole("button", { name: "Free" }));
+    expect(screen.getByTestId("draw-surface")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^2\s*Colour/ }));
+    await user.click(within(toggle("How to colour")).getByRole("button", { name: "Free" }));
+    expect(screen.getByRole("radio", { name: "Eraser" })).toBeInTheDocument();
+    expect(loadPreferences()).toMatchObject({ colour: "free" });
+  });
+
+  it("moving on with something drawn keeps the style for tomorrow", async () => {
+    saveDrawing(DATE, [{ c: 1, k: 0, p: [0, -100, 0, -200] }]);
+    savePreferences({ draw: "free" });
+    const user = userEvent.setup();
+    render(<Journey mandala={mandala} />);
+    await user.click(await screen.findByRole("button", { name: "Colour it →" }));
+    expect(loadPreferences()).toMatchObject({ draw: "free" });
+    expect(loadFlow(DATE)).toMatchObject({ step: "colour", draw: "free" });
+  });
+
+  it("moving on without drawing is a skip, remembered; going back starts with tracing", async () => {
+    const user = userEvent.setup();
+    render(<Journey mandala={mandala} />);
+    await screen.findByTestId("trace-surface");
+    await user.click(screen.getByRole("button", { name: /^2\s*Colour/ }));
+    expect(screen.getByRole("radiogroup", { name: "Colour" })).toBeInTheDocument();
+    expect(loadPreferences()).toMatchObject({ draw: "skip" });
     await user.click(screen.getByRole("button", { name: /^1\s*Draw/ }));
-    expect(
-      screen.getByRole("heading", { name: "First, draw today’s mandala" }),
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("trace-surface")).toBeInTheDocument();
   });
 
   it("starts a new day the way the last one went", async () => {
     savePreferences({ draw: "free", colour: "free" });
     render(<Journey mandala={mandala} />);
     expect(await screen.findByTestId("draw-surface")).toBeInTheDocument();
-    expect(current()).toMatch(/Draw · Free/);
   });
 
   it("a remembered skip opens straight on colouring", async () => {
     savePreferences({ draw: "skip", colour: "guided" });
     render(<Journey mandala={mandala} />);
     expect(await screen.findByRole("radiogroup", { name: "Colour" })).toBeInTheDocument();
-  });
-
-  it("'change' offers the choice again for the current step", async () => {
-    savePreferences({ draw: "trace", colour: "guided" });
-    const user = userEvent.setup();
-    render(<Journey mandala={mandala} />);
-    await screen.findByTestId("trace-surface");
-    await user.click(screen.getByRole("button", { name: "change" }));
-    expect(
-      screen.getByRole("heading", { name: "First, draw today’s mandala" }),
-    ).toBeInTheDocument();
   });
 
   it("can go back from colouring to drawing", async () => {

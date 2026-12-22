@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  hasDrawing,
   loadDrawingDay,
   rememberColour,
   saveDrawing,
@@ -131,8 +132,25 @@ describe("finished days", () => {
 });
 
 describe("the day's journey", () => {
-  it("starts at drawing with nothing chosen on a first visit", () => {
-    expect(loadFlow("2026-12-22")).toMatchObject({ step: "draw", draw: null, colour: null });
+  it("starts with tracing, then the day's colours, on a first visit", () => {
+    expect(loadFlow("2026-12-22")).toMatchObject({ step: "draw", draw: "trace", colour: "guided" });
+  });
+
+  it("fills in the defaults for a day saved before choices had any", () => {
+    saveFlow({ date: "2026-12-22", step: "draw", draw: null, colour: null });
+    expect(loadFlow("2026-12-22")).toMatchObject({ draw: "trace", colour: "guided" });
+  });
+
+  it("knows whether anything was drawn today", () => {
+    expect(hasDrawing("2026-12-22", "trace")).toBe(false);
+    saveTrace({ date: "2026-12-22", model: 1, ink: 0, inked: "AAA=" });
+    expect(hasDrawing("2026-12-22", "trace")).toBe(false);
+    saveTrace({ date: "2026-12-22", model: 1, ink: 0, inked: "AQA=" });
+    expect(hasDrawing("2026-12-22", "trace")).toBe(true);
+    expect(hasDrawing("2026-12-22", "free")).toBe(false);
+    saveDrawing("2026-12-22", [{ c: 0, k: 0, p: [0, 0, 2, 2] }]);
+    expect(hasDrawing("2026-12-22", "free")).toBe(true);
+    expect(hasDrawing("2026-12-22", "skip")).toBe(false);
   });
 
   it("starts the way the person played last time", () => {

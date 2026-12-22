@@ -234,16 +234,40 @@ export function isDayFlow(v: unknown): v is DayFlow {
 /** Today's journey, or a fresh one that starts the way the person last played. */
 export function loadFlow(date: string): DayFlow {
   const saved = readJSON(flowKey(date), isDayFlow);
-  if (saved && saved.date === date) return saved;
+  // Days saved before there were defaults may have no choice yet.
+  if (saved && saved.date === date) {
+    return { ...saved, draw: saved.draw ?? "trace", colour: saved.colour ?? "guided" };
+  }
   const prefs = loadPreferences();
-  const draw = prefs?.draw ?? null;
+  // First time: trace the day's lines, then the day's colours.
+  const draw = prefs?.draw ?? "trace";
   return {
     v: STORAGE_VERSION,
     date,
     step: draw === "skip" ? "colour" : "draw",
     draw,
-    colour: prefs?.colour ?? null,
+    colour: prefs?.colour ?? "guided",
   };
+}
+
+/** Whether anything was drawn today in this style (moving on without drawing is a skip). */
+export function hasDrawing(date: string, style: DrawStyle | null): boolean {
+  if (style === "trace") {
+    const t = readJSON(traceKey(date), isDayTrace);
+    if (!t) return false;
+    try {
+      return atob(t.inked)
+        .split("")
+        .some((c) => c.charCodeAt(0) !== 0);
+    } catch {
+      return false;
+    }
+  }
+  if (style === "free") {
+    const d = loadDrawingDay(date);
+    return d.strokes.length > 0 || d.fills.length > 0;
+  }
+  return false;
 }
 
 export function saveFlow(flow: Omit<DayFlow, "v">): boolean {

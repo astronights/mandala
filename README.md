@@ -26,8 +26,10 @@ answers. Colouring stays on your device. It can be added to the home screen.
 
   "I'm done" (or colouring every piece) finishes the day: the mandala blooms,
   "Mandala No. 34 is complete", and a countdown shows when tomorrow's arrives.
-  Choices are remembered, so tomorrow starts the way today went; the steps bar
-  lets people go back or change how they draw or colour at any time. One
+  There are no choices to make first: a new player starts on Trace, then the
+  day's colours. A toggle in the steps bar switches either step (Trace | Free,
+  Guided | Free); moving on without drawing skips the drawing. Choices are
+  remembered, so tomorrow starts the way today went. One
   finger colours, traces or draws; two fingers pinch to zoom and move around.
 
 - `/admin`: **Activity** (players, finishers, time, symmetry use, completion by

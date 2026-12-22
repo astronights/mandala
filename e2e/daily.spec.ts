@@ -79,9 +79,9 @@ const freeColouring = (page: Page) => switchToFreeColouring(page);
 test("guided colouring fills pieces with the day's colours and points at the right one", async ({
   page,
 }) => {
-  await expect(page.getByRole("navigation", { name: "Today’s steps" })).toContainText(
-    "Colour · Guided",
-  );
+  await expect(
+    page.getByRole("group", { name: "How to colour" }).locator("[aria-pressed=true]"),
+  ).toHaveText("Guided");
   const selected = page.locator("main [role=radio][aria-checked=true]");
   const css = await selected.evaluate((el) => (el as HTMLElement).style.background);
 

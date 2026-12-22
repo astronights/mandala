@@ -19,8 +19,10 @@ export async function returningPlayer(
   }, prefs);
 }
 
-/** Switch today's colouring to free ("Your own way") through the steps bar. */
+/** Switch today's colouring to free with the steps bar's toggle. */
 export async function switchToFreeColouring(page: Page) {
-  await page.getByRole("button", { name: "change" }).click();
-  await page.getByRole("button", { name: /Your own way/ }).click();
+  await page
+    .getByRole("group", { name: "How to colour" })
+    .getByRole("button", { name: "Free" })
+    .click();
 }

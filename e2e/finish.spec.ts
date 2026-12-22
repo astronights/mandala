@@ -47,9 +47,9 @@ test("finishing guided colouring early reveals the design and counts down to tom
 
   // Free colouring is offered as something to do next.
   await page.getByRole("button", { name: "Colour it freely" }).click();
-  await expect(page.getByRole("navigation", { name: "Today’s steps" })).toContainText(
-    "Colour · Free",
-  );
+  await expect(
+    page.getByRole("group", { name: "How to colour" }).locator("[aria-pressed=true]"),
+  ).toHaveText("Free");
   await expect(page.getByRole("radio", { name: "Eraser" })).toBeVisible();
 });
 

@@ -30,9 +30,7 @@ describe("DailyClient", () => {
   it("opens on today's journey, starting with drawing", async () => {
     render(<DailyClient />);
     expect(await screen.findByRole("navigation", { name: "Today’s steps" })).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "First, draw today’s mandala" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("trace-surface")).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Mode" })).toBeNull();
   });
 
