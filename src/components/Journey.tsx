@@ -29,6 +29,9 @@ import styles from "./Journey.module.css";
  * are remembered, so tomorrow starts the way today went.
  */
 
+/** How strongly bucket fills show over the colouring. */
+export const FILL_OPACITY_WHILE_COLOURING = 0.45;
+
 /** Your drawing, shown on top while you colour. */
 export function DrawingLayer({ mandala, style }: { mandala: Mandala; style: DrawStyle | null }) {
   const palette = mandala.palette.colours;
@@ -70,7 +73,10 @@ export function DrawingLayer({ mandala, style }: { mandala: Mandala; style: Draw
   }
   return (
     <>
-      <FillImage fills={content.fills} strokes={content.strokes} colours={content.colours} />
+      {/* See-through, so the colouring underneath shows inside your filled shapes. */}
+      <g opacity={FILL_OPACITY_WHILE_COLOURING} data-testid="fills-layer">
+        <FillImage fills={content.fills} strokes={content.strokes} colours={content.colours} />
+      </g>
       <g fill="none" strokeWidth={BRUSH_WIDTH} strokeLinecap="round" strokeLinejoin="round">
         {content.strokes.map((s, i) => (
           <StrokeCopies

@@ -78,6 +78,8 @@ test("free drawing: your own colour, a fill inside a closed shape, carried into 
 
   await page.getByRole("button", { name: "Colour it →" }).click();
   await expect(page.getByTestId("drawing-layer").getByTestId("fills")).toHaveCount(1);
+  // See-through, so the colouring shows inside filled shapes.
+  await expect(page.getByTestId("fills-layer")).toHaveAttribute("opacity", "0.45");
   // Today's own colour is in the colouring palette too.
   await expect(page.getByRole("radio", { name: /^Your colour oklch/ })).toHaveCount(1);
 });
