@@ -5,7 +5,8 @@ the same one each day, but it's a ritual, not a puzzle: no score, no wrong
 answers. Colouring stays on your device. It can be added to the home screen.
 
 - `/`: today's mandala, as a short daily journey in two parts:
-  1. **Draw** (optional): **Trace** the day's faint lines, which ink in as
+  1. **Draw** (optional), in lines only, in the theme's ink (dark on light,
+     light on dark); all colour happens in the next step: **Trace** the day's faint lines, which ink in as
      your finger follows them (finishing moves on to colouring by itself);
      or **draw
      freely** over a faint stencil; or skip it.

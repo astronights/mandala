@@ -34,15 +34,6 @@ const TOLERANCE_PX = 9;
 /** Ignore the first few units of a stroke, so taps don't ink lines. */
 const START_DEADZONE = 6;
 
-/** The darkest of the day's colours: the default ink, it reads best on paper. */
-export function defaultInk(m: Mandala): number {
-  let best = 0;
-  m.palette.colours.forEach((c, i) => {
-    if (c.l < m.palette.colours[best].l) best = i;
-  });
-  return best;
-}
-
 interface Props {
   mandala: Mandala;
   persist?: boolean;
@@ -79,7 +70,6 @@ export function TraceBoard({
   const progress = useRef(newProgress(model));
   // Inked chunks in the order they inked: each renders as its own small path.
   const [inked, setInked] = useState<number[]>([]);
-  const [ink, setInk] = useState(() => defaultInk(mandala));
   const [lines, setLines] = useState(n);
   const [trail, setTrail] = useState<Point[] | null>(null);
   const [loaded, setLoaded] = useState(!persist);
@@ -102,7 +92,6 @@ export function TraceBoard({
     progress.current = newProgress(model, restored);
     setInked(inkedList(progress.current));
     setStartedDone(restored.length >= model.chunks.length);
-    if (saved && saved.ink < palette.length) setInk(saved.ink);
     const prefs = loadPreferences();
     setLines(nearestSymmetry(n, prefs ? prefs.symmetry : SYMMETRY_OFF));
     setLoaded(true);
@@ -113,10 +102,10 @@ export function TraceBoard({
     saveTrace({
       date: mandala.date,
       model: TRACE_MODEL_VERSION,
-      ink,
+      ink: 0, // lines are always in the theme's ink now
       inked: encodeInked(inked, model.chunks.length),
     });
-  }, [persist, loaded, mandala.date, ink, inked, model.chunks.length]);
+  }, [persist, loaded, mandala.date, inked, model.chunks.length]);
 
   useEffect(() => {
     if (!track) return;
@@ -219,7 +208,8 @@ export function TraceBoard({
     if (persist) savePreferences({ symmetry: k === n ? FULL_SYMMETRY : k });
   };
 
-  const inkCss = palette[ink].css;
+  // Drawing is lines only, in the theme's ink (dark on light, light on dark): colour comes next.
+  const inkCss = "var(--ink)";
 
   return (
     <div className={styles.board}>
@@ -297,21 +287,6 @@ export function TraceBoard({
           <div className={styles.traceBar} aria-hidden>
             <span style={{ width: `${pct}%`, background: inkCss }} />
           </div>
-        </div>
-
-        <div className={styles.palette} role="radiogroup" aria-label="Ink">
-          {palette.map((c, i) => (
-            <button
-              key={i}
-              type="button"
-              role="radio"
-              aria-checked={ink === i}
-              aria-label={`Ink ${i + 1}`}
-              className={styles.swatch}
-              style={{ background: c.css }}
-              onClick={() => setInk(i)}
-            />
-          ))}
         </div>
 
         <SymmetryPicker

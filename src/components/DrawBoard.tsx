@@ -24,7 +24,6 @@ import {
   loadDone,
   loadDrawingDay,
   loadPreferences,
-  rememberColour,
   saveDone,
   saveDrawing,
   savePreferences,
@@ -32,8 +31,6 @@ import {
 import { PlayTracker } from "@/lib/activity/tracker";
 import { FinishPanel } from "./FinishPanel";
 import { FillImage } from "./FillImage";
-import { OwnColourSheet, OwnColourSwatches } from "./OwnColour";
-import { addRecent, MAX_RECENT } from "@/lib/colours";
 import { MandalaSvg } from "./MandalaSvg";
 import { SymmetryPicker } from "./SymmetryPicker";
 import { ZoomPan } from "./ZoomPan";
@@ -89,11 +86,8 @@ export function DrawBoard({
   const options = useMemo(() => symmetryOptions(n), [n]);
 
   const [state, dispatch] = useReducer(drawReducer, undefined, () => initialDraw());
-  const [colour, setColour] = useState(0);
-  // Your own colours used today (colour indices after the palette), recent ones, the picker.
+  // Today's own colours belong to colouring; kept so saving the drawing doesn't drop them.
   const [extra, setExtra] = useState<string[]>([]);
-  const [recent, setRecent] = useState<string[]>([]);
-  const [picking, setPicking] = useState(false);
   const [lines, setLines] = useState(n);
   const [current, setCurrent] = useState<Point[] | null>(null);
   const [loaded, setLoaded] = useState(!persist);
@@ -116,7 +110,6 @@ export function DrawBoard({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setExtra(saved.extra);
     const prefs = loadPreferences();
-    setRecent(prefs?.recent ?? []);
     setLines(nearestSymmetry(n, prefs ? prefs.symmetry : SYMMETRY_OFF));
     setDone(!!loadDone(mandala.date, "draw"));
     setLoaded(true);
@@ -127,22 +120,6 @@ export function DrawBoard({
   }, [persist, loaded, mandala.date, state.strokes, state.fills, extra]);
 
   const colours = useMemo(() => [...palette.map((c) => c.css), ...extra], [palette, extra]);
-
-  /** Choose one of your own colours, adding it to today's colours if it's new. */
-  const chooseOwn = (css: string) => {
-    let i = extra.indexOf(css);
-    if (i < 0) {
-      setExtra([...extra, css]);
-      i = extra.length;
-    }
-    setColour(palette.length + i);
-    setRecent((r) => addRecent(r, css));
-    if (persist) rememberColour(css, addRecent);
-  };
-  const ownShown = [...extra, ...recent.filter((c) => !extra.includes(c))].slice(
-    0,
-    Math.max(extra.length, MAX_RECENT),
-  );
 
   useEffect(() => {
     if (!track) return;
@@ -200,7 +177,7 @@ export function DrawBoard({
     if (!d || d.id !== e.pointerId) return;
     drawing.current = null;
     setCurrent(null);
-    dispatch({ type: "add", stroke: makeStroke(d.points, colour, lines) });
+    dispatch({ type: "add", stroke: makeStroke(d.points, 0, lines) });
     report();
   };
 
@@ -257,11 +234,9 @@ export function DrawBoard({
                 data-testid="strokes"
               >
                 {paths.map(({ d, s }, i) => (
-                  <StrokeCopies key={i} d={d} k={s.k} colour={colours[s.c]} />
+                  <StrokeCopies key={i} d={d} k={s.k} colour="var(--ink)" />
                 ))}
-                {current && (
-                  <StrokeCopies d={strokePath(current)} k={lines} colour={colours[colour]} />
-                )}
+                {current && <StrokeCopies d={strokePath(current)} k={lines} colour="var(--ink)" />}
               </g>
               {!done && (
                 <rect
@@ -292,31 +267,9 @@ export function DrawBoard({
           />
         ) : (
           <>
-            <div
-              className={`${styles.palette} ${styles.scrolling}`}
-              role="radiogroup"
-              aria-label="Colour"
-            >
-              {palette.map((c, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  role="radio"
-                  aria-checked={colour === i}
-                  aria-label={`Colour ${i + 1}`}
-                  className={styles.swatch}
-                  style={{ background: c.css }}
-                  onClick={() => setColour(i)}
-                />
-              ))}
-              <OwnColourSwatches
-                colours={ownShown}
-                selected={colour >= palette.length ? extra[colour - palette.length] : null}
-                onSelect={chooseOwn}
-                onAdd={() => setPicking(true)}
-                swatchClass={styles.swatch}
-              />
-            </div>
+            <p className={styles.drawHint}>
+              Lines only for now: you’ll colour inside the shapes you close next
+            </p>
 
             <SymmetryPicker
               options={options}
@@ -361,15 +314,6 @@ export function DrawBoard({
           </>
         )}
       </div>
-      {picking && (
-        <OwnColourSheet
-          onClose={() => setPicking(false)}
-          onPick={(css) => {
-            chooseOwn(css);
-            setPicking(false);
-          }}
-        />
-      )}
     </div>
   );
 }

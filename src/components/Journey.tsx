@@ -43,9 +43,7 @@ export function DrawingLayer({ mandala, style }: { mandala: Mandala; style: Draw
       if (!saved) return null;
       const model = traceModelFor(mandala);
       const d = chunksPath(model, decodeInked(saved.inked, model.chunks.length));
-      return d
-        ? { kind: "trace" as const, d, ink: palette[saved.ink]?.css ?? palette[0].css }
-        : null;
+      return d ? { kind: "trace" as const, d } : null;
     }
     if (style === "free") {
       const saved = loadDrawingDay(mandala.date);
@@ -65,7 +63,7 @@ export function DrawingLayer({ mandala, style }: { mandala: Mandala; style: Draw
       <path
         d={content.d}
         fill="none"
-        stroke={content.ink}
+        stroke="var(--ink)"
         strokeWidth={2}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -81,12 +79,7 @@ export function DrawingLayer({ mandala, style }: { mandala: Mandala; style: Draw
       </g>
       <g fill="none" strokeWidth={BRUSH_WIDTH} strokeLinecap="round" strokeLinejoin="round">
         {content.strokes.map((s, i) => (
-          <StrokeCopies
-            key={i}
-            d={strokePath(decodePoints(s.p))}
-            k={s.k}
-            colour={content.colours[s.c]}
-          />
+          <StrokeCopies key={i} d={strokePath(decodePoints(s.p))} k={s.k} colour="var(--ink)" />
         ))}
       </g>
     </>

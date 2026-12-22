@@ -302,7 +302,7 @@ export function DrawingColourBoard({
                 data-testid="strokes"
               >
                 {paths.map(({ d, s }, i) => (
-                  <StrokeCopies key={i} d={d} k={s.k} colour={colours[s.c]} />
+                  <StrokeCopies key={i} d={d} k={s.k} colour="var(--ink)" />
                 ))}
               </g>
               {!done && !nothingToColour && (

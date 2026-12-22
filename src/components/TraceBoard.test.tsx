@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { generateMandala } from "@/lib/mandala";
 import { encodeInked, TRACE_MODEL_VERSION, traceModelFor, type Point } from "@/lib/trace";
 import { loadTrace, saveTrace } from "@/lib/storage/progress";
-import { AUTO_NEXT_MS, defaultInk, TraceBoard } from "./TraceBoard";
+import { AUTO_NEXT_MS, TraceBoard } from "./TraceBoard";
 
 const DATE = "2026-12-22";
 const mandala = generateMandala(DATE);
@@ -46,15 +46,13 @@ const leadIn = (pts: Point[]): Point[] => {
 };
 
 describe("TraceBoard", () => {
-  it("starts untraced, over a faint stencil, with the darkest colour as ink", () => {
+  it("starts untraced, over a faint stencil, inking in the theme's ink with no colours to pick", () => {
     const { container, inkedCount } = setup({ persist: false });
     expect(container.querySelector("svg[role=img] > g")).toHaveAttribute("opacity", "0.32");
     expect(inkedCount()).toBe(0);
     expect(screen.getByTestId("trace-progress")).toHaveTextContent("0% traced");
-    expect(screen.getByRole("radio", { name: `Ink ${defaultInk(mandala) + 1}` })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    expect(screen.queryByRole("radiogroup", { name: "Ink" })).toBeNull();
+    expect(screen.getByTestId("inked")).toHaveAttribute("stroke", "var(--ink)");
   });
 
   it("inks lines as the finger follows them, in every mirrored copy", () => {
@@ -87,18 +85,14 @@ describe("TraceBoard", () => {
     expect(inkedCount()).toBe(0);
   });
 
-  it("saves tracing and the ink, and restores them", async () => {
-    const user = userEvent.setup();
+  it("saves tracing and restores it", () => {
     const first = setup();
-    await user.click(screen.getByRole("radio", { name: "Ink 2" }));
     first.follow(leadIn(chunk.pts));
     const n = first.inkedCount();
-    expect(loadTrace(DATE, TRACE_MODEL_VERSION)).toMatchObject({ ink: 1 });
+    expect(n).toBeGreaterThan(0);
+    expect(loadTrace(DATE, TRACE_MODEL_VERSION)).not.toBeNull();
     first.unmount();
-
-    const second = setup();
-    expect(second.inkedCount()).toBe(n);
-    expect(screen.getByRole("radio", { name: "Ink 2" })).toHaveAttribute("aria-checked", "true");
+    expect(setup().inkedCount()).toBe(n);
   });
 
   it("ignores saved tracing from another trace model", () => {

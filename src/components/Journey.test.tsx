@@ -112,7 +112,7 @@ describe("Journey", () => {
     await user.click(await screen.findByRole("button", { name: "Colour it →" }));
     const layer = await screen.findByTestId("drawing-layer");
     const path = layer.querySelector("path")!;
-    expect(path).toHaveAttribute("stroke", mandala.palette.colours[2].css);
+    expect(path).toHaveAttribute("stroke", "var(--ink)"); // lines in the theme's ink
     expect(path.getAttribute("d")).toMatch(/^M/);
   });
 

@@ -53,6 +53,14 @@ test("free drawing, then colouring inside the shapes you drew, with your own col
   const { inside, outside } = await drawLoop(page, isMobile);
   await expect(page.getByTestId("stroke-count")).toHaveText("1 stroke");
 
+  // Drawing is lines only, in the theme's ink.
+  await expect(page.getByRole("radiogroup", { name: "Colour" })).toHaveCount(0);
+
+  // Colouring comes next, inside the shapes you drew.
+  await page.getByRole("button", { name: "Colour it →" }).click();
+  await expect(page.getByTestId("colour-drawing-surface")).toBeVisible();
+  await expect(page.getByRole("group", { name: "How to colour" })).toHaveCount(0);
+
   // The "+" is always in view, even when the palette scrolls.
   const plus = page.getByRole("button", { name: "Pick your own colour" });
   const plusBox = (await plus.boundingBox())!;
@@ -64,13 +72,6 @@ test("free drawing, then colouring inside the shapes you drew, with your own col
     "aria-checked",
     "true",
   );
-
-  // Colouring comes next, inside the shapes you drew.
-  await page.getByRole("button", { name: "Colour it →" }).click();
-  await expect(page.getByTestId("colour-drawing-surface")).toBeVisible();
-  await expect(page.getByRole("group", { name: "How to colour" })).toHaveCount(0);
-  // Today's own colour is in the colouring palette too, and still selected.
-  await page.getByRole("radio", { name: /^Your colour oklch/ }).click();
 
   await tap(page, outside, isMobile); // the open background never fills
   await expect(page.getByTestId("fills")).toHaveCount(0);

@@ -339,3 +339,11 @@
   align-items: center;
   gap: 8px 16px;
 }
+
+/* Free drawing: what this step is for, above the symmetry picker. */
+.drawHint {
+  margin: 0 0 10px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}

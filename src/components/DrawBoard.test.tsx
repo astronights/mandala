@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateMandala } from "@/lib/mandala";
-import { loadDone, loadDrawing, loadDrawingDay, loadPreferences } from "@/lib/storage/progress";
+import { loadDone, loadDrawing, loadDrawingDay, saveDrawing } from "@/lib/storage/progress";
 import { DrawBoard, drawHint } from "./DrawBoard";
 
 const DATE = "2026-11-18";
@@ -61,13 +61,13 @@ describe("DrawBoard", () => {
     expect(screen.getByTestId("stroke-count")).toHaveTextContent("2 strokes");
   });
 
-  it("uses the chosen colour", async () => {
-    const user = userEvent.setup();
+  it("draws lines only, in the theme's ink: no colours to pick", () => {
     const { stroke } = setup({ persist: false });
-    await user.click(screen.getByRole("radio", { name: "Colour 3" }));
+    expect(screen.queryByRole("radiogroup", { name: "Colour" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pick your own colour" })).toBeNull();
     stroke(zigzag);
     const g = screen.getByTestId("strokes").querySelector("g")!;
-    expect(g).toHaveAttribute("stroke", mandala.palette.colours[2].css);
+    expect(g).toHaveAttribute("stroke", "var(--ink)");
   });
 
   it("drops the stroke in progress when a second finger starts a pinch", () => {
@@ -130,25 +130,16 @@ describe("drawHint", () => {
   });
 });
 
-describe("DrawBoard own colours", () => {
+describe("DrawBoard and colouring", () => {
   it("has no paint bucket: colouring your drawing is the next step", () => {
     setup();
     expect(screen.queryByRole("button", { name: "Fill" })).toBeNull();
   });
 
-  it("adds your own colour to today's palette and remembers it for later days", async () => {
-    const user = userEvent.setup();
+  it("keeps today's own colours (from colouring) when the drawing is saved", () => {
+    saveDrawing(DATE, [], [], ["oklch(0.7 0.09 140)"]);
     const { stroke } = setup();
-    await user.click(screen.getByRole("button", { name: "Pick your own colour" }));
-    await user.click(screen.getByRole("button", { name: "Use this colour" }));
-    const own = screen.getByRole("radio", { name: /^Your colour oklch/ });
-    expect(own).toHaveAttribute("aria-checked", "true");
     stroke(zigzag);
-    const saved = loadDrawingDay(DATE);
-    expect(saved.extra).toHaveLength(1);
-    expect(saved.strokes[0].c).toBe(mandala.palette.colours.length);
-    expect(loadPreferences()?.recent).toEqual(saved.extra);
-    const g = screen.getByTestId("strokes").querySelector("g")!;
-    expect(g).toHaveAttribute("stroke", saved.extra[0]);
+    expect(loadDrawingDay(DATE).extra).toEqual(["oklch(0.7 0.09 140)"]);
   });
 });
