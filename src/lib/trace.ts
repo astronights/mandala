@@ -26,6 +26,9 @@ export interface TraceModel {
   chunkOf: Int32Array;
   xs: Float64Array;
   ys: Float64Array;
+  /** Unit direction of the line at each point (0, 0 where a chunk is a single point). */
+  tx: Float64Array;
+  ty: Float64Array;
 }
 
 /** Bump when chunking changes, so saved progress from an older model is discarded. */
@@ -36,6 +39,11 @@ const CELL = 8; // spatial grid cell size
 const HIDDEN_MARGIN = 2; // a point this close to a covering edge still counts as visible
 /** Share of a chunk's points that must be passed for it to ink. */
 export const INK_THRESHOLD = 0.6;
+/**
+ * A point only counts when the finger moves along the line there, within
+ * about 45°: crossing a line, or sweeping over an area, never inks it.
+ */
+export const MIN_ALIGNMENT = Math.SQRT1_2;
 
 /* ── Sampling SVG paths (the subset the generator emits) ───────────────── */
 
@@ -278,6 +286,8 @@ export function buildTraceModel(m: Mandala): TraceModel {
   const xs = new Float64Array(total);
   const ys = new Float64Array(total);
   const chunkOf = new Int32Array(total);
+  const tx = new Float64Array(total);
+  const ty = new Float64Array(total);
   const grid = new Map<string, number[]>();
   chunks.forEach((c, ci) => {
     c.pts.forEach(([x, y], k) => {
@@ -285,6 +295,14 @@ export function buildTraceModel(m: Mandala): TraceModel {
       xs[idx] = x;
       ys[idx] = y;
       chunkOf[idx] = ci;
+      // The line's direction here, from its neighbours along the chunk.
+      const a = c.pts[Math.max(0, k - 1)];
+      const b = c.pts[Math.min(c.pts.length - 1, k + 1)];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len > 0) {
+        tx[idx] = (b[0] - a[0]) / len;
+        ty[idx] = (b[1] - a[1]) / len;
+      }
       const key = cellKey(Math.floor(x / CELL), Math.floor(y / CELL));
       let list = grid.get(key);
       if (!list) grid.set(key, (list = []));
@@ -292,7 +310,7 @@ export function buildTraceModel(m: Mandala): TraceModel {
     });
   });
 
-  return { chunks, offsets, totalPoints: total, grid, chunkOf, xs, ys };
+  return { chunks, offsets, totalPoints: total, grid, chunkOf, xs, ys, tx, ty };
 }
 
 /* ── Tracing progress ──────────────────────────────────────────────────── */
@@ -333,8 +351,10 @@ export function symmetricCopies([x, y]: Point, k: number): Point[] {
 }
 
 /**
- * The finger passed `p` (and all its symmetric copies). Marks nearby points
- * and returns the chunks that inked as a result. Mutates `progress`.
+ * The finger passed `p` (and all its symmetric copies), moving in direction
+ * `dir`. Marks nearby points running the same way and returns the chunks
+ * that inked as a result. Without `dir`, direction isn't checked. Mutates
+ * `progress`.
  */
 export function passPoint(
   model: TraceModel,
@@ -342,12 +362,22 @@ export function passPoint(
   p: Point,
   lines: number,
   tolerance: number,
+  dir?: Point,
 ): number[] {
   const newly: number[] = [];
   const reach = Math.ceil(tolerance / CELL);
   const tol2 = tolerance * tolerance;
   const touched = new Set<number>();
-  for (const [x, y] of symmetricCopies(p, lines)) {
+  const dirLen = dir ? Math.hypot(dir[0], dir[1]) : 0;
+  const copies = symmetricCopies(p, lines);
+  // Each copy's direction: mirrors and rotations turn the finger's direction too.
+  const ahead = dirLen
+    ? symmetricCopies([p[0] + dir![0] / dirLen, p[1] + dir![1] / dirLen], lines)
+    : null;
+  for (let ci = 0; ci < copies.length; ci++) {
+    const [x, y] = copies[ci];
+    const dx = ahead ? ahead[ci][0] - x : 0;
+    const dy = ahead ? ahead[ci][1] - y : 0;
     const cx = Math.floor(x / CELL);
     const cy = Math.floor(y / CELL);
     for (let gx = cx - reach; gx <= cx + reach; gx++) {
@@ -359,6 +389,10 @@ export function passPoint(
           const ddx = model.xs[idx] - x;
           const ddy = model.ys[idx] - y;
           if (ddx * ddx + ddy * ddy <= tol2) {
+            const t = model.tx[idx] * dx + model.ty[idx] * dy;
+            if (ahead && (model.tx[idx] || model.ty[idx]) && Math.abs(t) < MIN_ALIGNMENT) {
+              continue; // crossing the line here, not following it
+            }
             progress.hits[idx] = 1;
             touched.add(model.chunkOf[idx]);
           }

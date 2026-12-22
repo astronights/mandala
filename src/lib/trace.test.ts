@@ -134,6 +134,39 @@ describe("tracing", () => {
     expect(progress.inked[idx]).toBe(0);
   });
 
+  /** Follow a chunk point by point, moving in the line's own direction (or across it). */
+  const follow = (lines: number, how: "along" | "across" | "back") => {
+    const progress = newProgress(model);
+    const pts = how === "back" ? [...chunk.pts].reverse() : chunk.pts;
+    pts.forEach((p, k) => {
+      const a = pts[Math.max(0, k - 1)];
+      const b = pts[Math.min(pts.length - 1, k + 1)];
+      const d: [number, number] = [b[0] - a[0], b[1] - a[1]];
+      passPoint(model, progress, p, lines, 6, how === "across" ? [-d[1], d[0]] : d);
+    });
+    return progress;
+  };
+
+  it("inks only when the finger moves along the line, not across it", () => {
+    const idx = model.chunks.indexOf(chunk);
+    expect(follow(0, "across").inked[idx]).toBe(0);
+    expect(follow(0, "along").inked[idx]).toBe(1);
+    expect(follow(0, "back").inked[idx]).toBe(1); // either way along the line counts
+  });
+
+  it("a straight swipe across the whole mandala inks very little", () => {
+    const progress = newProgress(model);
+    const tol = 9 * 2.86; // 9px on a phone
+    for (let x = -480; x <= 480; x += tol / 2) passPoint(model, progress, [x, 13], 0, tol, [1, 0]);
+    expect(progress.inkedCount / model.chunks.length).toBeLessThan(0.03);
+  });
+
+  it("checks direction in every mirrored copy", () => {
+    const mirrored = follow(m.symmetry, "along");
+    expect(mirrored.inked[model.chunks.indexOf(chunk)]).toBe(1);
+    expect(mirrored.inkedCount).toBeGreaterThanOrEqual(m.symmetry);
+  });
+
   it("inks the symmetric copies too", () => {
     const solo = newProgress(model);
     const mirrored = newProgress(model);

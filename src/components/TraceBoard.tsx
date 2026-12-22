@@ -30,7 +30,7 @@ import styles from "./ColouringBoard.module.css";
 
 const FULL_SYMMETRY = 1000;
 /** How close (on screen) a finger must pass for a line to count. */
-const TOLERANCE_PX = 14;
+const TOLERANCE_PX = 9;
 /** Ignore the first few units of a stroke, so taps don't ink lines. */
 const START_DEADZONE = 6;
 
@@ -155,12 +155,13 @@ export function TraceBoard({
       Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / (tolerance / 2)),
     );
     const newly: number[] = [];
+    const dir: Point = [to[0] - from[0], to[1] - from[1]];
     for (let i = 1; i <= steps; i++) {
       const p: Point = [
         from[0] + ((to[0] - from[0]) * i) / steps,
         from[1] + ((to[1] - from[1]) * i) / steps,
       ];
-      newly.push(...passPoint(model, progress.current, p, lines, tolerance));
+      newly.push(...passPoint(model, progress.current, p, lines, tolerance, dir));
     }
     if (newly.length) setInked((prev) => [...prev, ...newly]);
   };
