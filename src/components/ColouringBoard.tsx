@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   nearestSymmetry,
   SymmetryIndex,
@@ -56,6 +64,10 @@ interface Props {
   onSwitchMode?: (mode: PlayMode) => void;
   /** Reveal speed; tests pass 0. */
   revealStepMs?: number;
+  /** Shown on top while colouring, e.g. the person's drawing. Taps pass through. */
+  overlay?: ReactNode;
+  /** Heading once finished. */
+  finishTitle?: string;
 }
 
 export { symmetryHint } from "./SymmetryPicker";
@@ -67,6 +79,8 @@ export function ColouringBoard({
   track = persist,
   onSwitchMode,
   revealStepMs = REVEAL_STEP_MS,
+  overlay,
+  finishTitle = "Today’s mandala is complete",
 }: Props) {
   const guided = mode === "guided";
   const n = mandala.symmetry;
@@ -74,6 +88,11 @@ export function ColouringBoard({
   const options = useMemo(() => symmetryOptions(n), [n]);
   const index = useMemo(() => new SymmetryIndex(mandala), [mandala]);
   const targets = useMemo(() => targetColours(mandala), [mandala]);
+  const usedColours = useMemo(() => {
+    const used = new Array<boolean>(mandala.palette.colours.length).fill(false);
+    targets.forEach((t) => (used[t] = true));
+    return used;
+  }, [targets, mandala.palette.colours.length]);
 
   const [state, dispatch] = useReducer(colouringReducer, undefined, () => initialColouring());
   const [picked, setPicked] = useState<number | null>(0);
@@ -257,26 +276,34 @@ export function ColouringBoard({
 
   return (
     <div className={styles.board}>
-      <div className={`${styles.art} ${justFinished ? styles.bloom : ""}`}>
-        <ZoomPan radius={VIEW_RADIUS}>
-          <MandalaSvg
-            mandala={mandala}
-            regionFills={regionFills}
-            onRegionTap={onRegionTap}
-            guides={symmetryAxes(lines)}
-            guidesVisible={guidesVisible}
-            className={styles.svg}
-            strokeWidth={1}
-            nonScalingStroke
-            title="Today's mandala. Tap a piece to colour it, pinch to zoom."
-          />
-        </ZoomPan>
+      <div className={styles.art}>
+        <div className={`${styles.square} ${justFinished ? styles.bloom : ""}`}>
+          <ZoomPan radius={VIEW_RADIUS}>
+            <MandalaSvg
+              mandala={mandala}
+              regionFills={regionFills}
+              onRegionTap={onRegionTap}
+              guides={symmetryAxes(lines)}
+              guidesVisible={guidesVisible}
+              className={styles.svg}
+              strokeWidth={1}
+              nonScalingStroke
+              title="Today's mandala. Tap a piece to colour it, pinch to zoom."
+            >
+              {overlay && (
+                <g pointerEvents="none" data-testid="drawing-layer">
+                  {overlay}
+                </g>
+              )}
+            </MandalaSvg>
+          </ZoomPan>
+        </div>
       </div>
 
       {done ? (
         <div className={styles.dock}>
           <FinishPanel
-            title="Today’s mandala is complete"
+            title={finishTitle}
             actionLabel={
               guided ? (onSwitchMode ? "Colour it freely" : undefined) : "Keep colouring"
             }
@@ -287,6 +314,8 @@ export function ColouringBoard({
         <div className={styles.dock}>
           <div className={styles.palette} role="radiogroup" aria-label="Colour">
             {mandala.palette.colours.map((c, i) => {
+              // Guided: only the colours today's design actually uses.
+              if (guided && !usedColours[i]) return null;
               const done = guided && remaining[i] === 0;
               return (
                 <button

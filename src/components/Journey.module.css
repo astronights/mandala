@@ -1,0 +1,181 @@
+/* Today's steps: 1 Draw · 2 Colour */
+.steps {
+  width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px 4px;
+}
+
+.step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 10px 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.step[aria-current="step"] {
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.stepNumber {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--hairline);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.step[aria-current="step"] .stepNumber {
+  border-color: var(--focus);
+}
+
+.stepDetail {
+  color: var(--muted);
+}
+
+.stepJoin {
+  flex: 0 0 14px;
+  height: 1px;
+  background: var(--hairline);
+}
+
+.change {
+  margin-left: auto;
+  min-height: 36px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* Choosing how to do a step */
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: arrive 600ms ease both;
+}
+
+.choiceHeading {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 20px;
+  text-align: center;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-height: 112px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  border: 1px solid var(--hairline);
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 300ms ease;
+}
+
+.card:hover {
+  border-color: var(--focus);
+}
+
+.cardIcon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.cardIcon svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.cardTitle {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.cardLine {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.skip {
+  align-self: center;
+  min-height: 40px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.placeholder {
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Short phones (iPhone SE class): tighter choice cards. */
+@media (max-height: 600px) {
+  .choice {
+    gap: 8px;
+  }
+  .choiceHeading {
+    font-size: 18px;
+  }
+  .cardIcon {
+    display: none;
+  }
+  .card {
+    min-height: 0;
+  }
+}

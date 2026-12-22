@@ -45,8 +45,8 @@ const play = ({
   );
 
 describe("schema: constraints", () => {
-  it("accepts guided, free and draw plays", async () => {
-    for (const mode of ["colour", "free", "draw"]) {
+  it("accepts guided, free, draw and trace plays", async () => {
+    for (const mode of ["colour", "free", "draw", "trace"]) {
       await expect(play({ device: DEVICE_A, mode })).resolves.toBeDefined();
     }
   });
@@ -123,6 +123,7 @@ describe("schema: activity views", () => {
       colour_plays: 2,
       draw_plays: 1,
       free_plays: 0,
+      trace_plays: 0,
       avg_active_seconds: 60,
     });
     expect(Number(rows[0].avg_progress)).toBeCloseTo(0.5, 3);

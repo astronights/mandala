@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  flowKey,
+  loadFlow,
+  loadTrace,
+  saveFlow,
+  saveTrace,
   loadDone,
   saveDone,
   isDayProgress,
@@ -119,5 +124,53 @@ describe("finished days", () => {
   it("accepts draw as a remembered mode", () => {
     savePreferences({ mode: "draw" });
     expect(loadPreferences()?.mode).toBe("draw");
+  });
+});
+
+describe("the day's journey", () => {
+  it("starts at drawing with nothing chosen on a first visit", () => {
+    expect(loadFlow("2026-12-22")).toMatchObject({ step: "draw", draw: null, colour: null });
+  });
+
+  it("starts the way the person played last time", () => {
+    savePreferences({ draw: "trace", colour: "free" });
+    expect(loadFlow("2026-12-22")).toMatchObject({ step: "draw", draw: "trace", colour: "free" });
+    savePreferences({ draw: "skip" });
+    expect(loadFlow("2026-12-23")).toMatchObject({ step: "colour", draw: "skip" });
+  });
+
+  it("keeps today's journey once it's saved", () => {
+    saveFlow({ date: "2026-12-22", step: "colour", draw: "free", colour: "guided" });
+    savePreferences({ draw: "trace" });
+    expect(loadFlow("2026-12-22")).toMatchObject({ step: "colour", draw: "free" });
+  });
+
+  it("rejects unknown choices", () => {
+    localStorage.setItem(
+      flowKey("2026-12-22"),
+      JSON.stringify({
+        v: STORAGE_VERSION,
+        date: "2026-12-22",
+        step: "fly",
+        draw: null,
+        colour: null,
+      }),
+    );
+    expect(loadFlow("2026-12-22").step).toBe("draw");
+    savePreferences({ symmetry: 4 });
+    localStorage.setItem(
+      PREFS_KEY,
+      JSON.stringify({ v: STORAGE_VERSION, symmetry: 4, draw: "paint" }),
+    );
+    expect(loadPreferences()).toBeNull();
+  });
+});
+
+describe("trace progress", () => {
+  it("round-trips, and discards progress from another trace model", () => {
+    saveTrace({ date: "2026-12-22", model: 1, ink: 2, inked: "AQ==" });
+    expect(loadTrace("2026-12-22", 1)).toMatchObject({ ink: 2, inked: "AQ==" });
+    expect(loadTrace("2026-12-22", 2)).toBeNull();
+    expect(loadTrace("2026-12-23", 1)).toBeNull();
   });
 });

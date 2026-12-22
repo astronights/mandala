@@ -18,12 +18,22 @@ export type ColourMode = "guided" | "free";
 export type PlayMode = ColourMode | "draw";
 export const PLAY_MODES: readonly PlayMode[] = ["guided", "free", "draw"];
 
+/** The day's first part: trace the lines, draw freely, or skip it. */
+export type DrawStyle = "trace" | "free" | "skip";
+export const DRAW_STYLES: readonly DrawStyle[] = ["trace", "free", "skip"];
+/** The day's second part: the day's colours, or your own. */
+export type ColourStyle = ColourMode;
+export const COLOUR_STYLES: readonly ColourStyle[] = ["guided", "free"];
+
 export interface Preferences {
   v: number;
   /** Preferred lines of symmetry; Infinity-like values mean "full". */
   symmetry: number;
-  /** Guided (the day's colours), free colouring, or drawing. */
+  /** Older single-mode choice, kept so stored preferences stay valid. */
   mode?: PlayMode;
+  /** How the person drew and coloured last time: tomorrow starts the same way. */
+  draw?: DrawStyle;
+  colour?: ColourStyle;
 }
 
 /** Each mode keeps its own canvas, so switching never mixes them. */
@@ -47,7 +57,9 @@ export function isPreferences(v: unknown): v is Preferences {
     isRecord(v) &&
     v.v === STORAGE_VERSION &&
     typeof v.symmetry === "number" &&
-    (v.mode === undefined || PLAY_MODES.includes(v.mode as PlayMode))
+    (v.mode === undefined || PLAY_MODES.includes(v.mode as PlayMode)) &&
+    (v.draw === undefined || DRAW_STYLES.includes(v.draw as DrawStyle)) &&
+    (v.colour === undefined || COLOUR_STYLES.includes(v.colour as ColourStyle))
   );
 }
 
@@ -141,4 +153,85 @@ export function loadDrawing(date: string): Stroke[] {
 
 export function saveDrawing(date: string, strokes: Stroke[]): boolean {
   return writeJSON(drawingKey(date), { v: STORAGE_VERSION, date, strokes });
+}
+
+/* ── The day's journey: draw (optional), then colour ───────────────────── */
+
+export type Step = "draw" | "colour";
+
+export interface DayFlow {
+  v: number;
+  date: string;
+  step: Step;
+  /** null until chosen for today. */
+  draw: DrawStyle | null;
+  colour: ColourStyle | null;
+}
+
+export const flowKey = (date: string) => `mandala:v${STORAGE_VERSION}:flow:${date}`;
+
+export function isDayFlow(v: unknown): v is DayFlow {
+  return (
+    isRecord(v) &&
+    v.v === STORAGE_VERSION &&
+    typeof v.date === "string" &&
+    (v.step === "draw" || v.step === "colour") &&
+    (v.draw === null || DRAW_STYLES.includes(v.draw as DrawStyle)) &&
+    (v.colour === null || COLOUR_STYLES.includes(v.colour as ColourStyle))
+  );
+}
+
+/** Today's journey, or a fresh one that starts the way the person last played. */
+export function loadFlow(date: string): DayFlow {
+  const saved = readJSON(flowKey(date), isDayFlow);
+  if (saved && saved.date === date) return saved;
+  const prefs = loadPreferences();
+  const draw = prefs?.draw ?? null;
+  return {
+    v: STORAGE_VERSION,
+    date,
+    step: draw === "skip" ? "colour" : "draw",
+    draw,
+    colour: prefs?.colour ?? null,
+  };
+}
+
+export function saveFlow(flow: Omit<DayFlow, "v">): boolean {
+  return writeJSON(flowKey(flow.date), { ...flow, v: STORAGE_VERSION });
+}
+
+/* ── Trace progress ────────────────────────────────────────────────────── */
+
+export interface DayTrace {
+  v: number;
+  date: string;
+  /** Trace model version: progress from another chunking is discarded. */
+  model: number;
+  /** Palette index of the ink. */
+  ink: number;
+  /** Inked chunks, as a base64 bitset. */
+  inked: string;
+}
+
+export const traceKey = (date: string) => `mandala:v${STORAGE_VERSION}:trace:${date}`;
+
+export function isDayTrace(v: unknown): v is DayTrace {
+  return (
+    isRecord(v) &&
+    v.v === STORAGE_VERSION &&
+    typeof v.date === "string" &&
+    Number.isInteger(v.model) &&
+    Number.isInteger(v.ink) &&
+    (v.ink as number) >= 0 &&
+    typeof v.inked === "string"
+  );
+}
+
+export function loadTrace(date: string, model: number): DayTrace | null {
+  const t = readJSON(traceKey(date), isDayTrace);
+  return t && t.date === date && t.model === model ? t : null;
+}
+
+export function saveTrace(t: Omit<DayTrace, "v">): boolean {
+  return writeJSON(traceKey(t.date), { ...t, v: STORAGE_VERSION });
 }

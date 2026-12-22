@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { returningPlayer, switchToFreeColouring } from "./helpers";
 
 const pieces = (page: Page) => page.locator("main svg[role=img] path[data-index]");
 const symmetry = (page: Page) => page.getByRole("group", { name: "Lines of symmetry" });
@@ -54,6 +55,7 @@ async function tapTarget(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
+  await returningPlayer(page);
   await page.goto("/");
   await expect(pieces(page).first()).toBeVisible();
 });
@@ -72,14 +74,13 @@ test("shows a single mandala for today and nothing to browse", async ({ page }) 
   await expect(page.getByText(/past days|coming up/i)).toHaveCount(0);
 });
 
-const freeColouring = (page: Page) => page.getByRole("button", { name: "Free" }).click();
+const freeColouring = (page: Page) => switchToFreeColouring(page);
 
 test("guided colouring fills pieces with the day's colours and points at the right one", async ({
   page,
 }) => {
-  await expect(page.getByRole("button", { name: "Guided" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
+  await expect(page.getByRole("navigation", { name: "Today’s steps" })).toContainText(
+    "Colour · Guided",
   );
   const selected = page.locator("main [role=radio][aria-checked=true]");
   const css = await selected.evaluate((el) => (el as HTMLElement).style.background);

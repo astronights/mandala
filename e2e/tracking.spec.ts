@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { returningPlayer } from "./helpers";
 
 test("reports anonymous progress after colouring, and nothing for just visiting", async ({
   page,
@@ -9,12 +10,12 @@ test("reports anonymous progress after colouring, and nothing for just visiting"
     await route.fulfill({ status: 204 });
   });
 
+  await returningPlayer(page, { draw: "skip", colour: "free" });
   await page.goto("/");
   await expect(page.locator("main svg path[data-index]").first()).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
   expect(reports).toHaveLength(0);
 
-  await page.getByRole("button", { name: "Free" }).click();
   await page.locator('main svg path[data-group="r0-base"]').click({ force: true });
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
   await expect.poll(() => reports.length).toBe(1);
@@ -32,8 +33,8 @@ test("sends nothing when the browser asks not to be tracked", async ({ page }) =
     sent++;
     return route.fulfill({ status: 204 });
   });
+  await returningPlayer(page, { draw: "skip", colour: "free" });
   await page.goto("/");
-  await page.getByRole("button", { name: "Free" }).click();
   await page.locator('main svg path[data-group="r0-base"]').click({ force: true });
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
   await page.waitForTimeout(300);

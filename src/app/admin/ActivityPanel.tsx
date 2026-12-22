@@ -46,6 +46,7 @@ export function fillDays(report: ActivityReport, lastDay: string): DayActivity[]
         colourPlays: 0,
         drawPlays: 0,
         freePlays: 0,
+        tracePlays: 0,
         avgActiveSeconds: 0,
         avgProgress: 0,
       },

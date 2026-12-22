@@ -1,16 +1,30 @@
 /* Phone first: the mandala fills the width, controls sit below within thumb reach. */
 .board {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   width: 100%;
 }
 
+/* The art takes the space the controls leave, and the mandala is the
+   largest square that fits it: full width on most phones, a little smaller
+   on short screens (pinch to zoom is always there). */
 .art {
-  position: relative;
+  flex: 1 1 0;
+  min-height: 240px;
   width: 100%;
   max-width: 560px;
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+
+.square {
+  position: relative;
+  width: 100%;
+  width: min(100cqw, 100cqh);
   aspect-ratio: 1;
 }
 
@@ -229,6 +243,9 @@
 
 /* Short phones (iPhone SE class): tighten so everything fits on one screen. */
 @media (max-height: 600px) {
+  .art {
+    min-height: 200px;
+  }
   .dock {
     gap: 10px;
     padding-top: 10px;
@@ -242,4 +259,39 @@
   .actions button {
     min-height: 36px;
   }
+}
+
+/* Trace: progress towards a fully traced mandala. */
+.traceProgress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.traceHead {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.traceBar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--hairline);
+  overflow: hidden;
+}
+
+.traceBar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 400ms ease;
+}
+
+.progressNote {
+  margin-right: auto;
+  font-size: 13px;
+  color: var(--muted);
 }

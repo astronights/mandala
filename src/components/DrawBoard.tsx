@@ -51,9 +51,11 @@ interface Props {
   track?: boolean;
   /** Converts a pointer position to view coordinates; injectable for tests. */
   toView?: (svg: SVGSVGElement, clientX: number, clientY: number) => Point | null;
+  /** Part of the day's journey: move on to colouring instead of finishing here. */
+  onNext?: () => void;
 }
 
-function screenToView(svg: SVGSVGElement, clientX: number, clientY: number): Point | null {
+export function screenToView(svg: SVGSVGElement, clientX: number, clientY: number): Point | null {
   const ctm = svg.getScreenCTM();
   if (!ctm) return null;
   const p = new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse());
@@ -61,7 +63,7 @@ function screenToView(svg: SVGSVGElement, clientX: number, clientY: number): Poi
 }
 
 /** One stroke, shown in every symmetric copy. */
-function StrokeCopies({ d, k, colour }: { d: string; k: number; colour: string }) {
+export function StrokeCopies({ d, k, colour }: { d: string; k: number; colour: string }) {
   return (
     <g stroke={colour}>
       {symmetryTransforms(k).map((t, i) => (
@@ -76,6 +78,7 @@ export function DrawBoard({
   persist = true,
   track = persist,
   toView = screenToView,
+  onNext,
 }: Props) {
   const n = mandala.symmetry;
   const palette = mandala.palette.colours;
@@ -202,47 +205,49 @@ export function DrawBoard({
 
   return (
     <div className={styles.board}>
-      <div className={`${styles.art} ${justFinished ? styles.bloom : ""}`}>
-        <ZoomPan radius={VIEW_RADIUS} oneFingerPan={false}>
-          <MandalaSvg
-            mandala={mandala}
-            className={styles.svg}
-            strokeWidth={1}
-            nonScalingStroke
-            faint
-            title="Today's mandala. Draw with one finger, pinch to zoom."
-          >
-            <g
-              fill="none"
-              strokeWidth={BRUSH_WIDTH}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              data-testid="strokes"
+      <div className={styles.art}>
+        <div className={`${styles.square} ${justFinished ? styles.bloom : ""}`}>
+          <ZoomPan radius={VIEW_RADIUS} oneFingerPan={false}>
+            <MandalaSvg
+              mandala={mandala}
+              className={styles.svg}
+              strokeWidth={1}
+              nonScalingStroke
+              faint
+              title="Today's mandala. Draw with one finger, pinch to zoom."
             >
-              {paths.map(({ d, s }, i) => (
-                <StrokeCopies key={i} d={d} k={s.k} colour={palette[s.c].css} />
-              ))}
-              {current && (
-                <StrokeCopies d={strokePath(current)} k={lines} colour={palette[colour].css} />
+              <g
+                fill="none"
+                strokeWidth={BRUSH_WIDTH}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                data-testid="strokes"
+              >
+                {paths.map(({ d, s }, i) => (
+                  <StrokeCopies key={i} d={d} k={s.k} colour={palette[s.c].css} />
+                ))}
+                {current && (
+                  <StrokeCopies d={strokePath(current)} k={lines} colour={palette[colour].css} />
+                )}
+              </g>
+              {!done && (
+                <rect
+                  x={-VIEW_RADIUS}
+                  y={-VIEW_RADIUS}
+                  width={2 * VIEW_RADIUS}
+                  height={2 * VIEW_RADIUS}
+                  fill="transparent"
+                  data-testid="draw-surface"
+                  style={{ cursor: "crosshair" }}
+                  onPointerDown={onPointerDown}
+                  onPointerMove={onPointerMove}
+                  onPointerUp={onPointerUp}
+                  onPointerCancel={onPointerCancel}
+                />
               )}
-            </g>
-            {!done && (
-              <rect
-                x={-VIEW_RADIUS}
-                y={-VIEW_RADIUS}
-                width={2 * VIEW_RADIUS}
-                height={2 * VIEW_RADIUS}
-                fill="transparent"
-                data-testid="draw-surface"
-                style={{ cursor: "crosshair" }}
-                onPointerDown={onPointerDown}
-                onPointerMove={onPointerMove}
-                onPointerUp={onPointerUp}
-                onPointerCancel={onPointerCancel}
-              />
-            )}
-          </MandalaSvg>
-        </ZoomPan>
+            </MandalaSvg>
+          </ZoomPan>
+        </div>
       </div>
 
       <div className={styles.dock}>
@@ -297,10 +302,16 @@ export function DrawBoard({
               <span className={styles.progress} data-testid="stroke-count">
                 {state.strokes.length} stroke{state.strokes.length === 1 ? "" : "s"}
               </span>
-              {state.strokes.length > 0 && (
-                <button type="button" className={styles.doneButton} onClick={finish}>
-                  I’m done
+              {onNext ? (
+                <button type="button" className={styles.doneButton} onClick={onNext}>
+                  Colour it →
                 </button>
+              ) : (
+                state.strokes.length > 0 && (
+                  <button type="button" className={styles.doneButton} onClick={finish}>
+                    I’m done
+                  </button>
+                )
               )}
             </div>
           </>

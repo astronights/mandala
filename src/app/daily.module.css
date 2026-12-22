@@ -1,5 +1,8 @@
 /* Phone first: a full-height column, mandala edge to edge, controls at the bottom. */
 .page {
+  box-sizing: border-box;
+  height: 100vh;
+  height: 100dvh;
   min-height: 100vh;
   min-height: 100dvh;
   display: flex;
@@ -17,23 +20,6 @@
   justify-content: space-between;
   gap: 12px;
   padding: 8px 4px 4px 16px;
-}
-
-.headerActions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.modes {
-  flex-wrap: nowrap;
-}
-
-.modes button {
-  min-height: 36px;
-  min-width: 0;
-  padding: 0 10px;
-  font-size: 13px;
 }
 
 .title {
@@ -74,14 +60,7 @@
   .title {
     font-size: 20px;
   }
-  .modes button {
-    padding: 0 7px;
-    font-size: 12px;
-  }
   .date {
     font-size: 12px;
-  }
-  .headerActions button[aria-label^="Theme"] {
-    width: 36px;
   }
 }

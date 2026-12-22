@@ -4,21 +4,20 @@ A calm daily mandala to colour, made for phones. Like Wordle, everyone gets
 the same one each day, but it's a ritual, not a puzzle: no score, no wrong
 answers. Colouring stays on your device. It can be added to the home screen.
 
-- `/`: today's mandala, and nothing else.
-  - **Guided** (default): the day comes with its own colours. Pick one and the
-    pieces that want it glow softly; tap to fill. A piece that wants another
-    colour isn't filled, and the app gently points at the right one. Finished
-    colours tick off and the next one is chosen for you.
-  - **Free**: any of the day's colours anywhere, with an eraser. It keeps its
-    own canvas, so switching never mixes the two.
-  - **Draw**: draw with one finger over the day's pattern, shown faintly as a
-    stencil; every stroke is mirrored by the lines of symmetry.
-  - **Finishing**: "I'm done" (or colouring every piece) completes the day. In
-    guided mode the rest of the design blooms in, ring by ring. Then a quiet
-    countdown shows when tomorrow's mandala arrives.
-  - Pinch to zoom in on small pieces, drag to move around. Choose how many
-    **lines of symmetry** help you: `off` colours one piece at a time, and the
-    maximum fills every matching piece at once.
+- `/`: today's mandala, as a short daily journey in two parts:
+  1. **Draw** (optional): **Trace** the day's faint lines, which ink in as
+     your finger follows them, mirrored by the lines of symmetry; or **draw
+     freely** over a faint stencil; or skip it.
+  2. **Colour**: **Guided** (the day's colours: pick one, the pieces that want
+     it glow) or **Free** (any of the day's colours, anywhere). Your drawing
+     stays on top while you colour.
+
+  "I'm done" (or colouring every piece) finishes the day: the mandala blooms,
+  "Mandala No. 34 is complete", and a countdown shows when tomorrow's arrives.
+  Choices are remembered, so tomorrow starts the way today went; the steps bar
+  lets people go back or change how they draw or colour at any time. Pinch to
+  zoom, drag to move around.
+
 - `/admin`: **Activity** (players, finishers, time, symmetry use, completion by
   pattern) and **Patterns** (past and upcoming days, seed explorer). Behind a
   passcode screen: set `ADMIN_PASSWORD` in Vercel, enter it once, and that

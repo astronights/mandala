@@ -1,8 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { loadPreferences } from "@/lib/storage/progress";
 import DailyClient, { dayLabel } from "./DailyClient";
 
 afterEach(() => vi.useRealTimers());
@@ -29,32 +27,13 @@ describe("DailyClient", () => {
     expect(screen.getByTestId("today").textContent).not.toBe(before);
   });
 
-  it("starts guided and remembers a switch to free colouring", async () => {
-    const user = userEvent.setup();
-    const first = render(<DailyClient />);
-    const group = await screen.findByRole("group", { name: "Mode" });
-    expect(screen.getByRole("button", { name: "Guided" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.queryByRole("radio", { name: "Eraser" })).toBeNull();
-
-    await user.click(screen.getByRole("button", { name: "Free" }));
-    expect(screen.getByRole("radio", { name: "Eraser" })).toBeInTheDocument();
-    expect(loadPreferences()?.mode).toBe("free");
-    expect(group).toBeInTheDocument();
-    first.unmount();
-
+  it("opens on today's journey, starting with drawing", async () => {
     render(<DailyClient />);
-    expect(await screen.findByRole("button", { name: "Free" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-  });
-
-  it("offers drawing as a third mode", async () => {
-    const user = userEvent.setup();
-    render(<DailyClient />);
-    await user.click(await screen.findByRole("button", { name: "Draw" }));
-    expect(screen.getByTestId("draw-surface")).toBeInTheDocument();
-    expect(loadPreferences()?.mode).toBe("draw");
+    expect(await screen.findByRole("navigation", { name: "Today’s steps" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "First, draw today’s mandala" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Mode" })).toBeNull();
   });
 
   it("moves to the new day at midnight even if the page stays open", async () => {

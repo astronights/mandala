@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { returningPlayer } from "./helpers";
 
 const art = (page: Page) => page.getByTestId("zoom-pan");
 
@@ -19,19 +20,17 @@ async function tapGlowingPiece(page: Page) {
   await page.mouse.click(point!.x, point!.y);
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator("main svg path[data-index]").first()).toBeVisible();
-});
-
 test("finishing guided colouring early reveals the design and counts down to tomorrow", async ({
   page,
 }) => {
+  await returningPlayer(page);
+  await page.goto("/");
+  await expect(page.locator("main svg path[data-index]").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "I’m done" })).toHaveCount(0);
   await tapGlowingPiece(page);
   await page.getByRole("button", { name: "I’m done" }).click();
 
-  await expect(page.getByText("Today’s mandala is complete")).toBeVisible();
+  await expect(page.getByText(/^Mandala No\. \d+ is complete$/)).toBeVisible();
   await expect(page.getByTestId("countdown")).toHaveText(/^(\d+h )?\d+m$|less than a minute/);
   // The rest of the design blooms in: no bare paper left.
   await expect
@@ -44,16 +43,22 @@ test("finishing guided colouring early reveals the design and counts down to tom
 
   // Still finished when reopened today.
   await page.reload();
-  await expect(page.getByText("Today’s mandala is complete")).toBeVisible();
+  await expect(page.getByText(/^Mandala No\. \d+ is complete$/)).toBeVisible();
 
   // Free colouring is offered as something to do next.
   await page.getByRole("button", { name: "Colour it freely" }).click();
-  await expect(page.getByRole("button", { name: "Free" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("navigation", { name: "Today’s steps" })).toContainText(
+    "Colour · Free",
+  );
   await expect(page.getByRole("radio", { name: "Eraser" })).toBeVisible();
 });
 
-test("draw mode mirrors a stroke, then finishes", async ({ page, isMobile }) => {
-  await page.getByRole("button", { name: "Draw" }).click();
+test("free drawing mirrors a stroke, then carries it into colouring", async ({
+  page,
+  isMobile,
+}) => {
+  await returningPlayer(page, { draw: "free", colour: "guided" });
+  await page.goto("/");
   const surface = page.getByTestId("draw-surface");
   await expect(surface).toBeVisible();
   await art(page).scrollIntoViewIfNeeded();
@@ -93,8 +98,8 @@ test("draw mode mirrors a stroke, then finishes", async ({ page, isMobile }) => 
 
   await page.reload();
   await expect(page.getByTestId("stroke-count")).toHaveText("1 stroke");
-  await page.getByRole("button", { name: "I’m done" }).click();
-  await expect(page.getByText("Today’s drawing is complete")).toBeVisible();
-  await page.getByRole("button", { name: "Keep drawing" }).click();
-  await expect(page.getByTestId("draw-surface")).toBeVisible();
+  await page.getByRole("button", { name: "Colour it →" }).click();
+  // The drawing stays on top while colouring, and taps pass through it.
+  await expect(page.getByTestId("drawing-layer").locator("path")).toHaveCount(copies);
+  await expect(page.getByRole("radiogroup", { name: "Colour" })).toBeVisible();
 });

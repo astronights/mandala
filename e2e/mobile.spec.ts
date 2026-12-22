@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { returningPlayer, switchToFreeColouring } from "./helpers";
 
 test.describe("on a phone", () => {
   test.skip(({ isMobile }) => !isMobile, "phone-only");
@@ -33,14 +34,17 @@ test.describe("on a phone", () => {
   }
 
   test.beforeEach(async ({ page }) => {
+    await returningPlayer(page);
     await page.goto("/");
     await expect(page.locator("main svg path[data-index]").first()).toBeVisible();
   });
 
-  test("the mandala fills the width and every control fits on one screen", async ({ page }) => {
+  test("the mandala is large and every control fits on one screen", async ({ page }) => {
+    // Full width where there's room; on shorter screens the mandala gives a
+    // little space to the controls, never less than 85% of the width.
     const vw = page.viewportSize()!.width;
     const box = (await art(page).boundingBox())!;
-    expect(box.width).toBeGreaterThanOrEqual(vw - 1);
+    expect(box.width).toBeGreaterThanOrEqual(vw * 0.85);
     const progress = (await page.getByTestId("progress").boundingBox())!;
     expect(progress.y + progress.height).toBeLessThanOrEqual(page.viewportSize()!.height);
     // No vertical scrolling needed on a typical phone.
@@ -67,7 +71,7 @@ test.describe("on a phone", () => {
   test("pinch zooms in without colouring, a tap still colours, and reset zooms out", async ({
     page,
   }) => {
-    await page.getByRole("button", { name: "Free" }).tap();
+    await switchToFreeColouring(page);
     await pinch(page, 60, 240);
     const vb = (await viewBox(page))!.split(" ").map(Number);
     expect(vb[2]).toBeLessThan(500);
