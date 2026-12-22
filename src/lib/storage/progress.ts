@@ -1,5 +1,6 @@
 import { readJSON, removeKey, writeJSON } from "./local";
-import { isStroke, type Stroke } from "@/lib/draw";
+import { isFill, isStroke, type Fill, type Stroke } from "@/lib/draw";
+import { isOwnColour } from "@/lib/colours";
 
 /** Today's colouring, saved as the user goes so a refresh never loses work. */
 
@@ -8,8 +9,10 @@ export const STORAGE_VERSION = 1;
 export interface DayProgress {
   v: number;
   date: string;
-  /** region index -> palette index */
+  /** region index -> colour index (the day's palette, then `extra`) */
   fills: Record<string, number>;
+  /** Your own colours used today, after the day's palette in colour order. */
+  extra?: string[];
   updatedAt: number;
 }
 
@@ -34,6 +37,8 @@ export interface Preferences {
   /** How the person drew and coloured last time: tomorrow starts the same way. */
   draw?: DrawStyle;
   colour?: ColourStyle;
+  /** Your most recently picked own colours, newest first. */
+  recent?: string[];
 }
 
 /** Each mode keeps its own canvas, so switching never mixes them. */
@@ -47,6 +52,8 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 export function isDayProgress(v: unknown): v is DayProgress {
   if (!isRecord(v) || v.v !== STORAGE_VERSION || typeof v.date !== "string") return false;
   if (!isRecord(v.fills)) return false;
+  if (v.extra !== undefined && !(Array.isArray(v.extra) && v.extra.every(isOwnColour)))
+    return false;
   return Object.entries(v.fills).every(
     ([k, n]) => /^\d+$/.test(k) && Number.isInteger(n) && (n as number) >= 0,
   );
@@ -59,7 +66,9 @@ export function isPreferences(v: unknown): v is Preferences {
     typeof v.symmetry === "number" &&
     (v.mode === undefined || PLAY_MODES.includes(v.mode as PlayMode)) &&
     (v.draw === undefined || DRAW_STYLES.includes(v.draw as DrawStyle)) &&
-    (v.colour === undefined || COLOUR_STYLES.includes(v.colour as ColourStyle))
+    (v.colour === undefined || COLOUR_STYLES.includes(v.colour as ColourStyle)) &&
+    (v.recent === undefined ||
+      (Array.isArray(v.recent) && v.recent.length <= 10 && v.recent.every(isOwnColour)))
   );
 }
 
@@ -72,8 +81,15 @@ export function saveProgress(
   date: string,
   fills: Record<string, number>,
   mode: ColourMode = "guided",
+  extra: string[] = [],
 ): boolean {
-  const value: DayProgress = { v: STORAGE_VERSION, date, fills, updatedAt: Date.now() };
+  const value: DayProgress = {
+    v: STORAGE_VERSION,
+    date,
+    fills,
+    ...(extra.length ? { extra } : {}),
+    updatedAt: Date.now(),
+  };
   return writeJSON(progressKey(date, mode), value);
 }
 
@@ -132,6 +148,10 @@ export interface DayDrawing {
   v: number;
   date: string;
   strokes: Stroke[];
+  /** Paint-bucket fills. */
+  fills?: Fill[];
+  /** Your own colours used today, after the day's palette in colour order. */
+  extra?: string[];
 }
 
 export const drawingKey = (date: string) => `mandala:v${STORAGE_VERSION}:draw:${date}`;
@@ -142,17 +162,47 @@ export function isDayDrawing(v: unknown): v is DayDrawing {
     v.v === STORAGE_VERSION &&
     typeof v.date === "string" &&
     Array.isArray(v.strokes) &&
-    v.strokes.every(isStroke)
+    v.strokes.every(isStroke) &&
+    (v.fills === undefined || (Array.isArray(v.fills) && v.fills.every(isFill))) &&
+    (v.extra === undefined || (Array.isArray(v.extra) && v.extra.every(isOwnColour)))
   );
 }
 
-export function loadDrawing(date: string): Stroke[] {
-  const d = readJSON(drawingKey(date), isDayDrawing);
-  return d && d.date === date ? d.strokes : [];
+export interface Drawing {
+  strokes: Stroke[];
+  fills: Fill[];
+  extra: string[];
 }
 
-export function saveDrawing(date: string, strokes: Stroke[]): boolean {
-  return writeJSON(drawingKey(date), { v: STORAGE_VERSION, date, strokes });
+export function loadDrawingDay(date: string): Drawing {
+  const d = readJSON(drawingKey(date), isDayDrawing);
+  if (!d || d.date !== date) return { strokes: [], fills: [], extra: [] };
+  return { strokes: d.strokes, fills: d.fills ?? [], extra: d.extra ?? [] };
+}
+
+export function loadDrawing(date: string): Stroke[] {
+  return loadDrawingDay(date).strokes;
+}
+
+export function saveDrawing(
+  date: string,
+  strokes: Stroke[],
+  fills: Fill[] = [],
+  extra: string[] = [],
+): boolean {
+  return writeJSON(drawingKey(date), {
+    v: STORAGE_VERSION,
+    date,
+    strokes,
+    ...(fills.length ? { fills } : {}),
+    ...(extra.length ? { extra } : {}),
+  });
+}
+
+/** Remember a picked colour for the palette on later days. */
+export function rememberColour(colour: string, recent: (list: string[], c: string) => string[]) {
+  const prefs = loadPreferences();
+  savePreferences({ recent: recent(prefs?.recent ?? [], colour) });
 }
 
 /* ── The day's journey: draw (optional), then colour ───────────────────── */

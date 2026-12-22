@@ -13,6 +13,7 @@ import {
   decodePoints,
   drawReducer,
   initialDraw,
+  makeFill,
   makeStroke,
   strokePath,
   symmetryTransforms,
@@ -22,14 +23,19 @@ import {
 import {
   clearDone,
   loadDone,
-  loadDrawing,
+  loadDrawingDay,
   loadPreferences,
+  rememberColour,
   saveDone,
   saveDrawing,
   savePreferences,
 } from "@/lib/storage/progress";
 import { PlayTracker } from "@/lib/activity/tracker";
 import { FinishPanel } from "./FinishPanel";
+import { FillImage } from "./FillImage";
+import { OwnColourSheet, OwnColourSwatches } from "./OwnColour";
+import { addRecent, MAX_RECENT } from "@/lib/colours";
+import { checkFill } from "@/lib/fill";
 import { MandalaSvg } from "./MandalaSvg";
 import { SymmetryPicker } from "./SymmetryPicker";
 import { ZoomPan } from "./ZoomPan";
@@ -86,6 +92,13 @@ export function DrawBoard({
 
   const [state, dispatch] = useReducer(drawReducer, undefined, () => initialDraw());
   const [colour, setColour] = useState(0);
+  const [tool, setTool] = useState<"brush" | "fill">("brush");
+  const [fillNote, setFillNote] = useState<string | null>(null);
+  // Your own colours used today (colour indices after the palette), recent ones, the picker.
+  const [extra, setExtra] = useState<string[]>([]);
+  const [recent, setRecent] = useState<string[]>([]);
+  const [picking, setPicking] = useState(false);
+  const tap = useRef<{ id: number; start: Point } | null>(null);
   const [lines, setLines] = useState(n);
   const [current, setCurrent] = useState<Point[] | null>(null);
   const [loaded, setLoaded] = useState(!persist);
@@ -97,20 +110,44 @@ export function DrawBoard({
 
   useEffect(() => {
     if (!persist) return;
+    const saved = loadDrawingDay(mandala.date);
+    const known = palette.length + saved.extra.length;
     dispatch({
       type: "load",
-      strokes: loadDrawing(mandala.date).filter((s) => s.c < palette.length),
+      strokes: saved.strokes.filter((s) => s.c < known),
+      fills: saved.fills.filter((f) => f.c < known),
     });
-    const prefs = loadPreferences();
+    // Saved work lives on the device, so it can only be read after mounting.
     // eslint-disable-next-line react-hooks/set-state-in-effect
+    setExtra(saved.extra);
+    const prefs = loadPreferences();
+    setRecent(prefs?.recent ?? []);
     setLines(nearestSymmetry(n, prefs ? prefs.symmetry : FULL_SYMMETRY));
     setDone(!!loadDone(mandala.date, "draw"));
     setLoaded(true);
   }, [persist, mandala.date, n, palette.length]);
 
   useEffect(() => {
-    if (persist && loaded) saveDrawing(mandala.date, state.strokes);
-  }, [persist, loaded, mandala.date, state.strokes]);
+    if (persist && loaded) saveDrawing(mandala.date, state.strokes, state.fills, extra);
+  }, [persist, loaded, mandala.date, state.strokes, state.fills, extra]);
+
+  const colours = useMemo(() => [...palette.map((c) => c.css), ...extra], [palette, extra]);
+
+  /** Choose one of your own colours, adding it to today's colours if it's new. */
+  const chooseOwn = (css: string) => {
+    let i = extra.indexOf(css);
+    if (i < 0) {
+      setExtra([...extra, css]);
+      i = extra.length;
+    }
+    setColour(palette.length + i);
+    setRecent((r) => addRecent(r, css));
+    if (persist) rememberColour(css, addRecent);
+  };
+  const ownShown = [...extra, ...recent.filter((c) => !extra.includes(c))].slice(
+    0,
+    Math.max(extra.length, MAX_RECENT),
+  );
 
   useEffect(() => {
     if (!track) return;
@@ -139,13 +176,19 @@ export function DrawBoard({
     pointers.current.add(e.pointerId);
     if (done) return;
     if (pointers.current.size > 1) {
-      // A second finger means pinch: drop the stroke in progress.
+      // A second finger means pinch: drop the stroke (or fill) in progress.
       drawing.current = null;
+      tap.current = null;
       setCurrent(null);
       return;
     }
     const p = toView(svgOf(e), e.clientX, e.clientY);
     if (!p) return;
+    if (tool === "fill") {
+      // Fill on release, so the start of a pinch never fills.
+      tap.current = { id: e.pointerId, start: p };
+      return;
+    }
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     drawing.current = { id: e.pointerId, points: [p] };
     setCurrent([p]);
@@ -164,6 +207,22 @@ export function DrawBoard({
 
   const onPointerUp = (e: PointerEvent<SVGRectElement>) => {
     pointers.current.delete(e.pointerId);
+    const t = tap.current;
+    if (t && t.id === e.pointerId) {
+      tap.current = null;
+      const p = toView(svgOf(e), e.clientX, e.clientY);
+      if (p && Math.hypot(p[0] - t.start[0], p[1] - t.start[1]) < 8) {
+        const check = checkFill(t.start, state.strokes);
+        if (check === "ok") {
+          dispatch({ type: "fill", fill: makeFill(t.start, colour, lines, state.strokes.length) });
+          setFillNote(null);
+          report();
+        } else if (check === "open") {
+          setFillNote("That shape isn’t closed yet: join its lines first");
+        }
+      }
+      return;
+    }
     const d = drawing.current;
     if (!d || d.id !== e.pointerId) return;
     drawing.current = null;
@@ -174,6 +233,7 @@ export function DrawBoard({
 
   const onPointerCancel = (e: PointerEvent<SVGRectElement>) => {
     pointers.current.delete(e.pointerId);
+    if (tap.current?.id === e.pointerId) tap.current = null;
     if (drawing.current?.id === e.pointerId) {
       drawing.current = null;
       setCurrent(null);
@@ -216,6 +276,7 @@ export function DrawBoard({
               faint
               title="Today's mandala. Draw with one finger, pinch to zoom."
             >
+              <FillImage fills={state.fills} strokes={state.strokes} colours={colours} />
               <g
                 fill="none"
                 strokeWidth={BRUSH_WIDTH}
@@ -224,10 +285,10 @@ export function DrawBoard({
                 data-testid="strokes"
               >
                 {paths.map(({ d, s }, i) => (
-                  <StrokeCopies key={i} d={d} k={s.k} colour={palette[s.c].css} />
+                  <StrokeCopies key={i} d={d} k={s.k} colour={colours[s.c]} />
                 ))}
                 {current && (
-                  <StrokeCopies d={strokePath(current)} k={lines} colour={palette[colour].css} />
+                  <StrokeCopies d={strokePath(current)} k={lines} colour={colours[colour]} />
                 )}
               </g>
               {!done && (
@@ -238,7 +299,7 @@ export function DrawBoard({
                   height={2 * VIEW_RADIUS}
                   fill="transparent"
                   data-testid="draw-surface"
-                  style={{ cursor: "crosshair" }}
+                  style={{ cursor: tool === "fill" ? "cell" : "crosshair" }}
                   onPointerDown={onPointerDown}
                   onPointerMove={onPointerMove}
                   onPointerUp={onPointerUp}
@@ -259,19 +320,59 @@ export function DrawBoard({
           />
         ) : (
           <>
-            <div className={styles.palette} role="radiogroup" aria-label="Colour">
-              {palette.map((c, i) => (
+            <p className={styles.nudgeText} aria-live="polite">
+              {tool === "fill" ? (fillNote ?? "Tap inside a shape you drew to fill it") : ""}
+            </p>
+            <div className={styles.toolRow}>
+              <div className={styles.tools} role="group" aria-label="Tool">
                 <button
-                  key={i}
                   type="button"
-                  role="radio"
-                  aria-checked={colour === i}
-                  aria-label={`Colour ${i + 1}`}
-                  className={styles.swatch}
-                  style={{ background: c.css }}
-                  onClick={() => setColour(i)}
+                  aria-pressed={tool === "brush"}
+                  aria-label="Brush"
+                  className={styles.tool}
+                  onClick={() => setTool("brush")}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden>
+                    <path d="M4 20c2 0 4-1 4-3s-2-3-2-3l9-9 3 3-9 9" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={tool === "fill"}
+                  aria-label="Fill"
+                  className={styles.tool}
+                  onClick={() => setTool("fill")}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden>
+                    <path d="M5 11l7-7 7 7-7 7-7-7zM20 15c0 1.5-1 2.5-1 2.5s-1-1-1-2.5 1-2.5 1-2.5 1 1 1 2.5z" />
+                  </svg>
+                </button>
+              </div>
+              <div
+                className={`${styles.palette} ${styles.scrolling}`}
+                role="radiogroup"
+                aria-label="Colour"
+              >
+                {palette.map((c, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    role="radio"
+                    aria-checked={colour === i}
+                    aria-label={`Colour ${i + 1}`}
+                    className={styles.swatch}
+                    style={{ background: c.css }}
+                    onClick={() => setColour(i)}
+                  />
+                ))}
+                <OwnColourSwatches
+                  colours={ownShown}
+                  selected={colour >= palette.length ? extra[colour - palette.length] : null}
+                  onSelect={chooseOwn}
+                  onAdd={() => setPicking(true)}
+                  swatchClass={styles.swatch}
                 />
-              ))}
+              </div>
             </div>
 
             <SymmetryPicker
@@ -294,7 +395,7 @@ export function DrawBoard({
               <button
                 type="button"
                 className={controls.textButton}
-                disabled={state.strokes.length === 0}
+                disabled={state.strokes.length === 0 && state.fills.length === 0}
                 onClick={() => dispatch({ type: "clear" })}
               >
                 Clear
@@ -317,6 +418,15 @@ export function DrawBoard({
           </>
         )}
       </div>
+      {picking && (
+        <OwnColourSheet
+          onClose={() => setPicking(false)}
+          onPick={(css) => {
+            chooseOwn(css);
+            setPicking(false);
+          }}
+        />
+      )}
     </div>
   );
 }

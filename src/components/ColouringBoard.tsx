@@ -32,6 +32,7 @@ import {
   loadDone,
   loadPreferences,
   loadProgress,
+  rememberColour,
   saveDone,
   savePreferences,
   saveProgress,
@@ -39,6 +40,8 @@ import {
   type PlayMode,
 } from "@/lib/storage/progress";
 import { FinishPanel } from "./FinishPanel";
+import { OwnColourSheet, OwnColourSwatches } from "./OwnColour";
+import { addRecent, MAX_RECENT } from "@/lib/colours";
 import { SymmetryPicker } from "./SymmetryPicker";
 import { PlayTracker } from "@/lib/activity/tracker";
 import { MandalaSvg } from "./MandalaSvg";
@@ -96,6 +99,11 @@ export function ColouringBoard({
 
   const [state, dispatch] = useReducer(colouringReducer, undefined, () => initialColouring());
   const [picked, setPicked] = useState<number | null>(0);
+  // Free colouring: your own colours used today (colour indices after the
+  // palette), the ones picked on earlier days, and the picker sheet.
+  const [extra, setExtra] = useState<string[]>([]);
+  const [recent, setRecent] = useState<string[]>([]);
+  const [picking, setPicking] = useState(false);
   const [lines, setLines] = useState(n);
   const [guidesVisible, setGuidesVisible] = useState(false);
   const [nudge, setNudge] = useState<number | null>(null);
@@ -146,25 +154,47 @@ export function ColouringBoard({
   useEffect(() => {
     if (!persist) return;
     const saved = loadProgress(mandala.date, mode);
+    const savedExtra = guided ? [] : (saved?.extra ?? []);
     const fills: Record<number, number> = {};
     for (const [k, v] of Object.entries(saved?.fills ?? {})) {
       const i = Number(k);
-      if (i >= mandala.regions.length || v >= paletteSize) continue;
+      if (i >= mandala.regions.length || v >= paletteSize + savedExtra.length) continue;
       // Guided canvases only ever hold each piece's intended colour.
       if (guided && targets[i] !== v) continue;
       fills[i] = v;
     }
     dispatch({ type: "load", fills });
-    const prefs = loadPreferences();
+    // Saved work lives on the device, so it can only be read after mounting.
     // eslint-disable-next-line react-hooks/set-state-in-effect
+    setExtra(savedExtra);
+    const prefs = loadPreferences();
+    setRecent(prefs?.recent ?? []);
     setLines(nearestSymmetry(n, prefs ? prefs.symmetry : FULL_SYMMETRY));
     setDone(!!loadDone(mandala.date, mode));
     setLoaded(true);
   }, [persist, mandala, n, mode, guided, targets, paletteSize]);
 
   useEffect(() => {
-    if (persist && loaded) saveProgress(mandala.date, state.fills as Record<number, number>, mode);
-  }, [persist, loaded, mandala.date, state.fills, mode]);
+    if (persist && loaded) {
+      saveProgress(mandala.date, state.fills as Record<number, number>, mode, extra);
+    }
+  }, [persist, loaded, mandala.date, state.fills, mode, extra]);
+
+  /** Choose one of your own colours, adding it to today's colours if it's new. */
+  const chooseOwn = (css: string) => {
+    let i = extra.indexOf(css);
+    if (i < 0) {
+      setExtra([...extra, css]);
+      i = extra.length;
+    }
+    setPicked(paletteSize + i);
+    setRecent((r) => addRecent(r, css));
+    if (persist) rememberColour(css, addRecent);
+  };
+  const ownShown = [...extra, ...recent.filter((c) => !extra.includes(c))].slice(
+    0,
+    Math.max(extra.length, MAX_RECENT),
+  );
 
   useEffect(() => {
     if (interactions === 0) return;
@@ -268,9 +298,10 @@ export function ColouringBoard({
         if (t === colour) out[i] = tint;
       });
     }
-    for (const [k, v] of Object.entries(state.fills as Fills)) out[Number(k)] = css[v]?.css;
+    const all = [...css.map((c) => c.css), ...extra];
+    for (const [k, v] of Object.entries(state.fills as Fills)) out[Number(k)] = all[v];
     return out;
-  }, [state.fills, mandala.palette.colours, guided, colour, targets]);
+  }, [state.fills, mandala.palette.colours, guided, colour, targets, extra]);
 
   const pct = Math.round(share * 100);
 
@@ -312,7 +343,11 @@ export function ColouringBoard({
         </div>
       ) : (
         <div className={styles.dock}>
-          <div className={styles.palette} role="radiogroup" aria-label="Colour">
+          <div
+            className={`${styles.palette} ${guided ? "" : styles.scrolling}`}
+            role="radiogroup"
+            aria-label="Colour"
+          >
             {mandala.palette.colours.map((c, i) => {
               // Guided: only the colours today's design actually uses.
               if (guided && !usedColours[i]) return null;
@@ -345,6 +380,17 @@ export function ColouringBoard({
                 aria-label="Eraser"
                 className={`${styles.swatch} ${styles.eraser}`}
                 onClick={() => setPicked(null)}
+              />
+            )}
+            {!guided && (
+              <OwnColourSwatches
+                colours={ownShown}
+                selected={
+                  colour !== null && colour >= paletteSize ? extra[colour - paletteSize] : null
+                }
+                onSelect={chooseOwn}
+                onAdd={() => setPicking(true)}
+                swatchClass={styles.swatch}
               />
             )}
           </div>
@@ -387,6 +433,15 @@ export function ColouringBoard({
             )}
           </div>
         </div>
+      )}
+      {picking && (
+        <OwnColourSheet
+          onClose={() => setPicking(false)}
+          onPick={(css) => {
+            chooseOwn(css);
+            setPicking(false);
+          }}
+        />
       )}
     </div>
   );

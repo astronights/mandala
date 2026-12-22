@@ -7,10 +7,16 @@ answers. Colouring stays on your device. It can be added to the home screen.
 - `/`: today's mandala, as a short daily journey in two parts:
   1. **Draw** (optional): **Trace** the day's faint lines, which ink in as
      your finger follows them, mirrored by the lines of symmetry; or **draw
-     freely** over a faint stencil; or skip it.
+     freely** over a faint stencil, with a **paint bucket** that fills the
+     shapes you've closed (mirrored too; the open background never fills);
+     or skip it.
   2. **Colour**: **Guided** (the day's colours: pick one, the pieces that want
      it glow) or **Free** (any of the day's colours, anywhere). Your drawing
      stays on top while you colour.
+
+  Free colouring and free drawing also have a **"+"** for your own colours:
+  soft tones by default, or any colour. Today's own colours are kept with the
+  day's work, and your last three are offered again on later days.
 
   "I'm done" (or colouring every piece) finishes the day: the mandala blooms,
   "Mandala No. 34 is complete", and a countdown shows when tomorrow's arrives.

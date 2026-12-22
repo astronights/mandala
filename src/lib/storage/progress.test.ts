@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  loadDrawingDay,
+  rememberColour,
+  saveDrawing,
   flowKey,
   loadFlow,
   loadTrace,
@@ -172,5 +175,37 @@ describe("trace progress", () => {
     expect(loadTrace("2026-12-22", 1)).toMatchObject({ ink: 2, inked: "AQ==" });
     expect(loadTrace("2026-12-22", 2)).toBeNull();
     expect(loadTrace("2026-12-23", 1)).toBeNull();
+  });
+});
+
+describe("own colours", () => {
+  const own = "oklch(0.7 0.09 120)";
+
+  it("keep today's own colours with the colouring and the drawing", () => {
+    saveProgress("2026-12-22", { 1: 6 }, "free", [own]);
+    expect(loadProgress("2026-12-22", "free")).toMatchObject({ fills: { 1: 6 }, extra: [own] });
+    saveDrawing(
+      "2026-12-22",
+      [{ c: 6, k: 0, p: [0, 0, 2, 2] }],
+      [{ c: 6, x: 0, y: 0, k: 0, n: 1 }],
+      [own],
+    );
+    expect(loadDrawingDay("2026-12-22")).toEqual({
+      strokes: [{ c: 6, k: 0, p: [0, 0, 2, 2] }],
+      fills: [{ c: 6, x: 0, y: 0, k: 0, n: 1 }],
+      extra: [own],
+    });
+  });
+
+  it("remember recent colours, and reject anything that isn't a picked colour", () => {
+    rememberColour(own, (list, c) => [c, ...list]);
+    expect(loadPreferences()?.recent).toEqual([own]);
+    localStorage.setItem(
+      PREFS_KEY,
+      JSON.stringify({ v: STORAGE_VERSION, symmetry: 4, recent: ["red"] }),
+    );
+    expect(loadPreferences()).toBeNull();
+    saveProgress("2026-12-23", { 1: 0 }, "free", ["url(x)"]);
+    expect(loadProgress("2026-12-23", "free")).toBeNull();
   });
 });

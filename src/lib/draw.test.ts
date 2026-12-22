@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   decodePoints,
   drawReducer,
+  fillSeed,
+  isFill,
+  makeFill,
   encodePoints,
   initialDraw,
   isStroke,
@@ -146,6 +149,35 @@ describe("drawReducer", () => {
       type: "load",
       strokes: [b],
     });
-    expect(loaded).toEqual({ strokes: [b], past: [], future: [] });
+    expect(loaded).toEqual({ strokes: [b], fills: [], past: [], future: [] });
   });
+});
+
+describe("fills", () => {
+  const a: Stroke = { c: 0, k: 0, p: [0, 0, 2, 2] };
+
+  it("are undoable steps alongside strokes, and clear removes both", () => {
+    let s = drawReducer(initialDraw(), { type: "add", stroke: a });
+    const f = makeFill([10.2, -20], 3, 8, 1);
+    expect(f).toEqual({ c: 3, x: 20, y: -40, k: 8, n: 1 });
+    expect(fillSeed(f)).toEqual([10, -20]);
+    s = drawReducer(s, { type: "fill", fill: f });
+    expect(s.fills).toEqual([f]);
+    s = drawReducer(s, { type: "undo" });
+    expect(s.fills).toEqual([]);
+    expect(s.strokes).toEqual([a]);
+    s = drawReducer(s, { type: "redo" });
+    s = drawReducer(s, { type: "clear" });
+    expect(s).toMatchObject({ strokes: [], fills: [] });
+    s = drawReducer(s, { type: "undo" });
+    expect(s.fills).toEqual([f]);
+  });
+
+  it.each([
+    [{ c: 0, x: 0, y: 0, k: 0, n: 0 }, true],
+    [{ c: -1, x: 0, y: 0, k: 0, n: 0 }, false],
+    [{ c: 0, x: 0.5, y: 0, k: 0, n: 0 }, false],
+    [{ c: 0, x: 99999, y: 0, k: 0, n: 0 }, false],
+    [null, false],
+  ])("validates %j → %s", (v, ok) => expect(isFill(v)).toBe(ok));
 });

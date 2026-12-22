@@ -334,3 +334,31 @@ describe("symmetryHint", () => {
     expect(symmetryHint(12, 12)).toBe("All matching pieces");
   });
 });
+
+describe("ColouringBoard own colours (free)", () => {
+  it("colours pieces with your own colour, kept with today's colouring", async () => {
+    const user = userEvent.setup();
+    const first = render(<ColouringBoard mode="free" mandala={mandala} />);
+    expect(screen.queryByRole("radio", { name: /^Your colour/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Pick your own colour" }));
+    await user.click(screen.getByRole("button", { name: "Use this colour" }));
+    const own = screen.getByRole("radio", { name: /^Your colour oklch/ });
+    const css = own.style.background;
+    expect(own).toHaveAttribute("aria-checked", "true");
+    await user.click(piece(first.container, target));
+    expect(piece(first.container, target).getAttribute("fill")).toMatch(/^oklch/);
+    const saved = loadProgress(DATE, "free")!;
+    expect(saved.extra).toHaveLength(1);
+    expect(Object.values(saved.fills)).toContain(mandala.palette.colours.length);
+    first.unmount();
+
+    const second = render(<ColouringBoard mode="free" mandala={mandala} />);
+    expect(piece(second.container, target).getAttribute("fill")).toBe(saved.extra![0]);
+    expect(css).toBeTruthy();
+  });
+
+  it("guided colouring has no own colours", () => {
+    render(<ColouringBoard mandala={mandala} persist={false} />);
+    expect(screen.queryByRole("button", { name: "Pick your own colour" })).toBeNull();
+  });
+});

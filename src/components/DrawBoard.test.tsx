@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateMandala } from "@/lib/mandala";
-import { loadDone, loadDrawing } from "@/lib/storage/progress";
+import { loadDone, loadDrawing, loadDrawingDay, loadPreferences } from "@/lib/storage/progress";
 import { DrawBoard, drawHint } from "./DrawBoard";
 
 const DATE = "2026-11-18";
@@ -127,5 +127,79 @@ describe("drawHint", () => {
     expect(drawHint(0, 12)).toBe("Just this stroke");
     expect(drawHint(2, 12)).toBe("2 mirror lines");
     expect(drawHint(12, 12)).toBe("Mirrored all round");
+  });
+});
+
+describe("DrawBoard fills and own colours", () => {
+  const box: [number, number][] = [
+    [-60, -260],
+    [60, -260],
+    [60, -140],
+    [-60, -140],
+    [-60, -260],
+  ];
+  const symmetryOff = async (user: ReturnType<typeof userEvent.setup>) => {
+    const group = screen.getByRole("group", { name: "Lines of symmetry" });
+    await user.click(within(group).getByRole("button", { name: "No symmetry" }));
+  };
+  const tapAt = (
+    ptr: (t: string, id: number, x: number, y: number) => void,
+    x: number,
+    y: number,
+  ) => {
+    ptr("pointerdown", 7, x, y);
+    ptr("pointerup", 7, x, y);
+  };
+
+  it("fills a closed shape with the bucket, and only closed shapes", async () => {
+    const user = userEvent.setup();
+    const { stroke, ptr } = setup();
+    await symmetryOff(user);
+    stroke(box);
+    await user.click(screen.getByRole("button", { name: "Fill" }));
+    expect(screen.getByText("Tap inside a shape you drew to fill it")).toBeInTheDocument();
+
+    tapAt(ptr, 0, 300); // the open background
+    expect(screen.getByText(/isn’t closed yet/)).toBeInTheDocument();
+    expect(loadDrawingDay(DATE).fills).toHaveLength(0);
+
+    tapAt(ptr, -60, -200); // on the line itself: nothing
+    expect(loadDrawingDay(DATE).fills).toHaveLength(0);
+
+    tapAt(ptr, 0, -200); // inside
+    expect(loadDrawingDay(DATE).fills).toEqual([{ c: 0, x: 0, y: -400, k: 0, n: 1 }]);
+
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(loadDrawingDay(DATE).fills).toHaveLength(0);
+  });
+
+  it("drawing with the bucket never adds a stroke, and a pinch never fills", async () => {
+    const user = userEvent.setup();
+    const { stroke, ptr } = setup();
+    await symmetryOff(user);
+    stroke(box);
+    await user.click(screen.getByRole("button", { name: "Fill" }));
+    ptr("pointerdown", 1, 0, -200);
+    ptr("pointerdown", 2, 100, 100);
+    ptr("pointerup", 1, 0, -200);
+    ptr("pointerup", 2, 100, 100);
+    expect(loadDrawingDay(DATE).fills).toHaveLength(0);
+    expect(screen.getByTestId("stroke-count")).toHaveTextContent("1 stroke");
+  });
+
+  it("adds your own colour to today's palette and remembers it for later days", async () => {
+    const user = userEvent.setup();
+    const { stroke } = setup();
+    await user.click(screen.getByRole("button", { name: "Pick your own colour" }));
+    await user.click(screen.getByRole("button", { name: "Use this colour" }));
+    const own = screen.getByRole("radio", { name: /^Your colour oklch/ });
+    expect(own).toHaveAttribute("aria-checked", "true");
+    stroke(zigzag);
+    const saved = loadDrawingDay(DATE);
+    expect(saved.extra).toHaveLength(1);
+    expect(saved.strokes[0].c).toBe(mandala.palette.colours.length);
+    expect(loadPreferences()?.recent).toEqual(saved.extra);
+    const g = screen.getByTestId("strokes").querySelector("g")!;
+    expect(g).toHaveAttribute("stroke", saved.extra[0]);
   });
 });

@@ -5,7 +5,7 @@ import { mandalaNumber, type Mandala } from "@/lib/mandala";
 import { BRUSH_WIDTH, decodePoints, strokePath } from "@/lib/draw";
 import { chunksPath, decodeInked, TRACE_MODEL_VERSION, traceModelFor } from "@/lib/trace";
 import {
-  loadDrawing,
+  loadDrawingDay,
   loadFlow,
   loadTrace,
   savePreferences,
@@ -17,6 +17,7 @@ import {
 } from "@/lib/storage/progress";
 import { ColouringBoard } from "./ColouringBoard";
 import { DrawBoard, StrokeCopies } from "./DrawBoard";
+import { FillImage } from "./FillImage";
 import { MandalaSvg } from "./MandalaSvg";
 import { TraceBoard } from "./TraceBoard";
 import boardStyles from "./ColouringBoard.module.css";
@@ -45,8 +46,13 @@ export function DrawingLayer({ mandala, style }: { mandala: Mandala; style: Draw
         : null;
     }
     if (style === "free") {
-      const strokes = loadDrawing(mandala.date).filter((s) => s.c < palette.length);
-      return strokes.length ? { kind: "free" as const, strokes } : null;
+      const saved = loadDrawingDay(mandala.date);
+      const colours = [...palette.map((c) => c.css), ...saved.extra];
+      const strokes = saved.strokes.filter((s) => s.c < colours.length);
+      const fills = saved.fills.filter((f) => f.c < colours.length);
+      return strokes.length || fills.length
+        ? { kind: "free" as const, strokes, fills, colours }
+        : null;
     }
     return null;
   }, [mandala, style, palette]);
@@ -66,11 +72,19 @@ export function DrawingLayer({ mandala, style }: { mandala: Mandala; style: Draw
     );
   }
   return (
-    <g fill="none" strokeWidth={BRUSH_WIDTH} strokeLinecap="round" strokeLinejoin="round">
-      {content.strokes.map((s, i) => (
-        <StrokeCopies key={i} d={strokePath(decodePoints(s.p))} k={s.k} colour={palette[s.c].css} />
-      ))}
-    </g>
+    <>
+      <FillImage fills={content.fills} strokes={content.strokes} colours={content.colours} />
+      <g fill="none" strokeWidth={BRUSH_WIDTH} strokeLinecap="round" strokeLinejoin="round">
+        {content.strokes.map((s, i) => (
+          <StrokeCopies
+            key={i}
+            d={strokePath(decodePoints(s.p))}
+            k={s.k}
+            colour={content.colours[s.c]}
+          />
+        ))}
+      </g>
+    </>
   );
 }
 

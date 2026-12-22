@@ -116,53 +116,103 @@ export function isStroke(v: unknown): v is Stroke {
   );
 }
 
-/* ── Strokes with undo ─────────────────────────────────────────────────── */
+/* ── Paint-bucket fills ──────────────────────────────────────────────── */
 
-export interface DrawState {
+/** A tap with the paint bucket: re-flooded from its seed whenever it's drawn. */
+export interface Fill {
+  /** Colour index (the day's palette, then today's own colours). */
+  c: number;
+  /** Seed point, in half-units like stroke points. */
+  x: number;
+  y: number;
+  /** Lines of symmetry when filled. */
+  k: number;
+  /** How many strokes existed then: later lines don't change an earlier fill. */
+  n: number;
+}
+
+export function isFill(v: unknown): v is Fill {
+  if (typeof v !== "object" || v === null) return false;
+  const f = v as Record<string, unknown>;
+  const int = (n: unknown, lo: number, hi: number) =>
+    Number.isInteger(n) && (n as number) >= lo && (n as number) <= hi;
+  return (
+    int(f.c, 0, 63) &&
+    int(f.x, -500 * PRECISION, 500 * PRECISION) &&
+    int(f.y, -500 * PRECISION, 500 * PRECISION) &&
+    int(f.k, 0, 64) &&
+    int(f.n, 0, 100_000)
+  );
+}
+
+export const fillSeed = (f: Fill): Point => [f.x / PRECISION, f.y / PRECISION];
+
+export function makeFill(p: Point, colour: number, lines: number, strokes: number): Fill {
+  return {
+    c: colour,
+    x: Math.round(p[0] * PRECISION),
+    y: Math.round(p[1] * PRECISION),
+    k: lines,
+    n: strokes,
+  };
+}
+
+/* ── Strokes and fills, with undo ──────────────────────────────────────── */
+
+export interface DrawSnapshot {
   strokes: Stroke[];
-  past: Stroke[][];
-  future: Stroke[][];
+  fills: Fill[];
+}
+
+export interface DrawState extends DrawSnapshot {
+  past: DrawSnapshot[];
+  future: DrawSnapshot[];
 }
 
 export type DrawAction =
   | { type: "add"; stroke: Stroke }
+  | { type: "fill"; fill: Fill }
   | { type: "undo" }
   | { type: "redo" }
   | { type: "clear" }
-  | { type: "load"; strokes: Stroke[] };
+  | { type: "load"; strokes: Stroke[]; fills?: Fill[] };
 
 const HISTORY = 100;
 
-export const initialDraw = (strokes: Stroke[] = []): DrawState => ({
+export const initialDraw = (strokes: Stroke[] = [], fills: Fill[] = []): DrawState => ({
   strokes,
+  fills,
   past: [],
   future: [],
 });
 
 export function drawReducer(state: DrawState, action: DrawAction): DrawState {
-  const commit = (strokes: Stroke[]): DrawState => ({
-    strokes,
-    past: [...state.past, state.strokes].slice(-HISTORY),
+  const now: DrawSnapshot = { strokes: state.strokes, fills: state.fills };
+  const commit = (next: DrawSnapshot): DrawState => ({
+    ...next,
+    past: [...state.past, now].slice(-HISTORY),
     future: [],
   });
   switch (action.type) {
     case "add":
-      return commit([...state.strokes, action.stroke]);
-    case "undo":
+      return commit({ strokes: [...state.strokes, action.stroke], fills: state.fills });
+    case "fill":
+      return commit({ strokes: state.strokes, fills: [...state.fills, action.fill] });
+    case "undo": {
       if (!state.past.length) return state;
-      return {
-        strokes: state.past[state.past.length - 1],
-        past: state.past.slice(0, -1),
-        future: [state.strokes, ...state.future],
-      };
+      const prev = state.past[state.past.length - 1];
+      return { ...prev, past: state.past.slice(0, -1), future: [now, ...state.future] };
+    }
     case "redo": {
       if (!state.future.length) return state;
       const [next, ...future] = state.future;
-      return { strokes: next, past: [...state.past, state.strokes], future };
+      return { ...next, past: [...state.past, now], future };
     }
     case "clear":
-      return state.strokes.length ? commit([]) : state;
+      return state.strokes.length || state.fills.length
+        ? commit({ strokes: [], fills: [] })
+        : state;
     case "load":
-      return initialDraw(action.strokes);
+      return initialDraw(action.strokes, action.fills ?? []);
   }
 }
