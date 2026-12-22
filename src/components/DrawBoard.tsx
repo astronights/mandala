@@ -122,7 +122,7 @@ export function DrawBoard({
     setExtra(saved.extra);
     const prefs = loadPreferences();
     setRecent(prefs?.recent ?? []);
-    setLines(nearestSymmetry(n, prefs ? prefs.symmetry : FULL_SYMMETRY));
+    setLines(nearestSymmetry(n, prefs ? prefs.symmetry : SYMMETRY_OFF));
     setDone(!!loadDone(mandala.date, "draw"));
     setLoaded(true);
   }, [persist, mandala.date, n, palette.length]);

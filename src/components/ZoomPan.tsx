@@ -16,7 +16,8 @@ import styles from "./ZoomPan.module.css";
  * tapping pieces.
  *
  * - Two fingers pinch (and move) the view; trackpad pinch / ctrl+wheel zooms.
- * - One finger drags the view when zoomed in.
+ * - One finger drags the view when zoomed in, unless `onSwipe` is given:
+ *   then one finger swipes (to colour) and two fingers move the view.
  * - A tap that didn't move still reaches the SVG as a normal click; any
  *   gesture swallows the click that would follow it.
  *
@@ -32,9 +33,15 @@ interface Props {
   radius: number;
   /** Drag with one finger to pan when zoomed. Off in draw mode, where one finger draws. */
   oneFingerPan?: boolean;
+  /**
+   * One-finger swipes, in client coordinates. "move" starts once the finger
+   * has moved past tap distance (the first one carries the start point too);
+   * a second finger cancels the swipe, as it becomes a pinch.
+   */
+  onSwipe?: (phase: "move" | "end" | "cancel", points: { x: number; y: number }[]) => void;
 }
 
-export function ZoomPan({ children, radius, oneFingerPan = true }: Props) {
+export function ZoomPan({ children, radius, oneFingerPan = true, onSwipe }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<View>(IDENTITY);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -45,6 +52,10 @@ export function ZoomPan({ children, radius, oneFingerPan = true }: Props) {
     lastDist: 0,
     lastMidX: 0,
     lastMidY: 0,
+    swiping: false,
+    swipeId: -1,
+    startClientX: 0,
+    startClientY: 0,
   });
   const [zoomed, setZoomed] = useState(false);
 
@@ -75,8 +86,14 @@ export function ZoomPan({ children, radius, oneFingerPan = true }: Props) {
       g.moved = false;
       g.startX = p.x;
       g.startY = p.y;
+      g.startClientX = e.clientX;
+      g.startClientY = e.clientY;
+      g.swipeId = e.pointerId;
     } else if (pointers.current.size === 2) {
       g.moved = true; // a pinch is never a tap
+      if (g.swiping) onSwipe?.("cancel", []);
+      g.swiping = false;
+      g.swipeId = -1;
       const t = twoFinger();
       g.lastDist = t.dist;
       g.lastMidX = t.midX;
@@ -103,14 +120,35 @@ export function ZoomPan({ children, radius, oneFingerPan = true }: Props) {
       return;
     }
 
-    if (!g.moved && Math.hypot(p.x - g.startX, p.y - g.startY) > TAP_SLOP_PX) g.moved = true;
-    if (oneFingerPan && g.moved && isZoomed(view.current)) {
+    if (!g.moved && Math.hypot(p.x - g.startX, p.y - g.startY) > TAP_SLOP_PX) {
+      g.moved = true;
+      if (onSwipe && g.swipeId === e.pointerId) {
+        g.swiping = true;
+        onSwipe("move", [
+          { x: g.startClientX, y: g.startClientY },
+          { x: e.clientX, y: e.clientY },
+        ]);
+        return;
+      }
+    }
+    if (g.swiping && g.swipeId === e.pointerId) {
+      onSwipe?.("move", [{ x: e.clientX, y: e.clientY }]);
+      return;
+    }
+    if (!onSwipe && oneFingerPan && g.moved && isZoomed(view.current)) {
       apply(panBy(view.current, p.x - prev.x, p.y - prev.y, size()));
     }
   };
 
   const onPointerEnd = (e: PointerEvent<HTMLDivElement>) => {
+    if (!pointers.current.has(e.pointerId)) return;
     pointers.current.delete(e.pointerId);
+    const g = gesture.current;
+    if (g.swiping && g.swipeId === e.pointerId) {
+      g.swiping = false;
+      g.swipeId = -1;
+      onSwipe?.(e.type === "pointercancel" ? "cancel" : "end", []);
+    }
     if (pointers.current.size === 1) {
       // Lifting one finger of a pinch: carry on as a pan without a jump.
       gesture.current.lastDist = 0;

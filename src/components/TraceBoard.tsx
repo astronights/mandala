@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { nearestSymmetry, symmetryOptions, VIEW_RADIUS, type Mandala } from "@/lib/mandala";
+import {
+  nearestSymmetry,
+  SYMMETRY_OFF,
+  symmetryOptions,
+  VIEW_RADIUS,
+  type Mandala,
+} from "@/lib/mandala";
 import { strokePath, type Point } from "@/lib/draw";
 import {
   chunksPath,
@@ -54,6 +60,9 @@ function screenUnitsPerPx(svg: SVGSVGElement): number {
   return a ? 1 / a : 1;
 }
 
+/** Pause between finishing the trace and moving on to colouring. */
+export const AUTO_NEXT_MS = 1800;
+
 export function TraceBoard({
   mandala,
   persist = true,
@@ -83,6 +92,8 @@ export function TraceBoard({
   } | null>(null);
   const pointers = useRef(new Set<number>());
   const tracker = useRef<PlayTracker | null>(null);
+  /** Already fully traced when opened: coming back to look shouldn't move on by itself. */
+  const [startedDone, setStartedDone] = useState(false);
 
   useEffect(() => {
     if (!persist) return;
@@ -90,9 +101,10 @@ export function TraceBoard({
     const restored = saved ? decodeInked(saved.inked, model.chunks.length) : [];
     progress.current = newProgress(model, restored);
     setInked(inkedList(progress.current));
+    setStartedDone(restored.length >= model.chunks.length);
     if (saved && saved.ink < palette.length) setInk(saved.ink);
     const prefs = loadPreferences();
-    setLines(nearestSymmetry(n, prefs ? prefs.symmetry : FULL_SYMMETRY));
+    setLines(nearestSymmetry(n, prefs ? prefs.symmetry : SYMMETRY_OFF));
     setLoaded(true);
   }, [persist, mandala.date, model, n, palette.length]);
 
@@ -127,6 +139,14 @@ export function TraceBoard({
   const share = inked.length / Math.max(1, model.chunks.length);
   const pct = Math.round(share * 100);
   const done = share >= 1;
+
+  // Finishing the trace moves on to colouring after a short, calm pause.
+  const moving = done && !!onNext && loaded && !startedDone;
+  useEffect(() => {
+    if (!moving) return;
+    const t = setTimeout(() => onNext?.(), AUTO_NEXT_MS);
+    return () => clearTimeout(t);
+  }, [moving, onNext]);
 
   /** Pass along a segment, densified so a quick swipe doesn't skip lines. */
   const pass = (from: Point, to: Point, tolerance: number) => {
@@ -222,7 +242,12 @@ export function TraceBoard({
                 data-testid="inked"
               >
                 {inked.map((c) => (
-                  <path key={c} d={chunksPath(model, [c])} vectorEffect="non-scaling-stroke" />
+                  <path
+                    key={c}
+                    d={chunksPath(model, [c])}
+                    vectorEffect="non-scaling-stroke"
+                    data-chunk={c}
+                  />
                 ))}
               </g>
               {trail && trail.length > 1 && (
@@ -259,7 +284,13 @@ export function TraceBoard({
       <div className={styles.dock}>
         <div className={styles.traceProgress}>
           <div className={styles.traceHead}>
-            <span>{done ? "Beautifully traced" : "Follow the faint lines"}</span>
+            <span aria-live="polite">
+              {moving
+                ? "Beautifully traced. On to colouring…"
+                : done
+                  ? "Beautifully traced"
+                  : "Follow the faint lines"}
+            </span>
             <span data-testid="trace-progress">{pct}% traced</span>
           </div>
           <div className={styles.traceBar} aria-hidden>

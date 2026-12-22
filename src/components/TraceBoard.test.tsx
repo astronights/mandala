@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateMandala } from "@/lib/mandala";
-import { TRACE_MODEL_VERSION, traceModelFor, type Point } from "@/lib/trace";
+import { encodeInked, TRACE_MODEL_VERSION, traceModelFor, type Point } from "@/lib/trace";
 import { loadTrace, saveTrace } from "@/lib/storage/progress";
-import { defaultInk, TraceBoard } from "./TraceBoard";
+import { AUTO_NEXT_MS, defaultInk, TraceBoard } from "./TraceBoard";
 
 const DATE = "2026-12-22";
 const mandala = generateMandala(DATE);
@@ -113,6 +113,49 @@ describe("TraceBoard", () => {
     setup({ persist: false, onNext });
     await user.click(screen.getByRole("button", { name: "Colour it →" }));
     expect(onNext).toHaveBeenCalled();
+  });
+
+  it("moves on by itself, after a pause, when the last line is traced", async () => {
+    // Everything traced but the chunk (and its copies) that the finger will follow.
+    const left = new Set<number>();
+    const probe = setup(); // same symmetry as the board below: none by default
+    probe.follow(leadIn(chunk.pts));
+    probe.container
+      .querySelectorAll("[data-testid=inked] path[data-chunk]")
+      .forEach((p) => left.add(Number(p.getAttribute("data-chunk"))));
+    probe.unmount();
+    localStorage.clear();
+    const rest = model.chunks.map((_, i) => i).filter((i) => !left.has(i));
+    saveTrace({
+      date: DATE,
+      model: TRACE_MODEL_VERSION,
+      ink: 0,
+      inked: encodeInked(rest, model.chunks.length),
+    });
+
+    const onNext = vi.fn();
+    const { follow } = setup({ onNext });
+    expect(screen.getByText("Follow the faint lines")).toBeInTheDocument();
+    follow(leadIn(chunk.pts));
+    expect(screen.getByTestId("trace-progress")).toHaveTextContent("100% traced");
+    expect(screen.getByText(/On to colouring/)).toBeInTheDocument();
+    expect(onNext).not.toHaveBeenCalled();
+    await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1), { timeout: AUTO_NEXT_MS + 1000 });
+  });
+
+  it("stays put when opened already traced, to look at it again", async () => {
+    const all = model.chunks.map((_, i) => i);
+    saveTrace({
+      date: DATE,
+      model: TRACE_MODEL_VERSION,
+      ink: 0,
+      inked: encodeInked(all, all.length),
+    });
+    const onNext = vi.fn();
+    setup({ onNext });
+    expect(screen.getByText("Beautifully traced")).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, AUTO_NEXT_MS + 300));
+    expect(onNext).not.toHaveBeenCalled();
   });
 
   it("reports tracing as its own mode", () => {

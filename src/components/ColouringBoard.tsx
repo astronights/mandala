@@ -1,14 +1,6 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import {
   nearestSymmetry,
   SymmetryIndex,
@@ -74,6 +66,11 @@ interface Props {
 }
 
 export { symmetryHint } from "./SymmetryPicker";
+
+/** How far around a missed tap to look for a small glowing piece (CSS px). */
+const NEAR_RINGS_PX = [6, 12, 18, 24];
+/** Swipes are hit-tested every few pixels along the finger's path. */
+const SWIPE_STEP_PX = 5;
 
 export function ColouringBoard({
   mandala,
@@ -169,7 +166,7 @@ export function ColouringBoard({
     setExtra(savedExtra);
     const prefs = loadPreferences();
     setRecent(prefs?.recent ?? []);
-    setLines(nearestSymmetry(n, prefs ? prefs.symmetry : FULL_SYMMETRY));
+    setLines(nearestSymmetry(n, prefs ? prefs.symmetry : SYMMETRY_OFF));
     setDone(!!loadDone(mandala.date, mode));
     setLoaded(true);
   }, [persist, mandala, n, mode, guided, targets, paletteSize]);
@@ -265,29 +262,109 @@ export function ColouringBoard({
     guideTimer.current = setTimeout(() => setGuidesVisible(false), GUIDE_MS);
   };
 
-  const onRegionTap = useCallback(
-    (i: number) => {
-      if (done) return;
-      const orbit = index.orbit(i, lines);
-      if (!guided) {
-        dispatch({ type: "paint", indices: orbit, colour });
-        setInteractions((c) => c + 1);
-        return;
+  // Pieces under a point on screen, for swipes and forgiving taps.
+  const square = useRef<HTMLDivElement>(null);
+  const pieceAt = (x: number, y: number): number | null => {
+    const el = document.elementFromPoint?.(x, y)?.closest?.("[data-index]");
+    if (!el || !square.current?.contains(el)) return null;
+    return Number(el.getAttribute("data-index"));
+  };
+  /** The nearest piece within a fingertip of (x, y) that `ok` accepts. */
+  const nearbyPiece = (x: number, y: number, ok: (i: number) => boolean): number | null => {
+    for (const r of NEAR_RINGS_PX) {
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * 2 * Math.PI;
+        const i = pieceAt(x + r * Math.cos(a), y + r * Math.sin(a));
+        if (i !== null && ok(i)) return i;
       }
-      if (colour === null) return;
-      const tap = guidedTap(i, orbit, targets, colour, state.fills);
-      if (tap.kind === "fill") {
-        dispatch({ type: "paint", indices: tap.indices, colour });
-        setInteractions((c) => c + 1);
-      } else if (tap.kind === "wrong") {
+    }
+    return null;
+  };
+
+  /** Pieces a tap or swipe over `i` colours, given the fills so far ([] if none). */
+  const piecesFor = (i: number, fills: Fills): number[] => {
+    const orbit = index.orbit(i, lines);
+    if (!guided) return orbit.filter((j) => (fills[j] ?? null) !== colour);
+    if (colour === null) return [];
+    const tap = guidedTap(i, orbit, targets, colour, fills);
+    return tap.kind === "fill" ? tap.indices : [];
+  };
+
+  const onRegionTap = (i: number | null, at: { x: number; y: number }) => {
+    if (done) return;
+    let indices = i === null ? [] : piecesFor(i, state.fills);
+    if (!indices.length && guided && colour !== null) {
+      // Forgiving taps: a near miss on a small glowing piece still colours it.
+      const near = nearbyPiece(
+        at.x,
+        at.y,
+        (j) => targets[j] === colour && state.fills[j] !== colour,
+      );
+      if (near !== null) indices = piecesFor(near, state.fills);
+    }
+    if (indices.length) {
+      dispatch({ type: "paint", indices, colour });
+      setInteractions((c) => c + 1);
+      return;
+    }
+    if (guided && colour !== null && i !== null) {
+      const tap = guidedTap(i, index.orbit(i, lines), targets, colour, state.fills);
+      if (tap.kind === "wrong") {
         // Gently point at the colour this piece wants.
         setNudge(tap.wants);
         if (nudgeTimer.current) clearTimeout(nudgeTimer.current);
         nudgeTimer.current = setTimeout(() => setNudge(null), NUDGE_MS);
       }
-    },
-    [index, lines, colour, guided, targets, state.fills, done],
-  );
+    }
+  };
+
+  // Swipe to colour: every piece the finger passes is coloured as if tapped
+  // (in guided mode, only the ones that want this colour). One swipe is one
+  // undo step.
+  const fillsNow = useRef(state.fills);
+  useEffect(() => {
+    fillsNow.current = state.fills;
+  }, [state.fills]);
+  const swipe = useRef<{
+    seen: Set<number>;
+    painted: boolean;
+    local: Record<number, number | null>;
+    last: { x: number; y: number } | null;
+  }>({ seen: new Set(), painted: false, local: {}, last: null });
+
+  const swipeOver = (i: number) => {
+    const sw = swipe.current;
+    if (sw.seen.has(i)) return;
+    sw.seen.add(i);
+    const fills = { ...fillsNow.current } as Record<number, number | null>;
+    for (const [k, v] of Object.entries(sw.local)) fills[Number(k)] = v;
+    const indices = piecesFor(i, fills as Fills);
+    if (!indices.length) return;
+    for (const j of indices) sw.local[j] = colour;
+    dispatch({ type: "paint", indices, colour, merge: sw.painted });
+    sw.painted = true;
+    setInteractions((c) => c + 1);
+  };
+
+  const onSwipe = (phase: "move" | "end" | "cancel", points: { x: number; y: number }[]) => {
+    if (phase !== "move") {
+      swipe.current = { seen: new Set(), painted: false, local: {}, last: null };
+      return;
+    }
+    if (done) return;
+    const sw = swipe.current;
+    for (const p of points) {
+      // Sample along the path so a quick swipe doesn't skip small pieces.
+      const from = sw.last ?? p;
+      const steps = Math.max(1, Math.ceil(Math.hypot(p.x - from.x, p.y - from.y) / SWIPE_STEP_PX));
+      for (let s = sw.last ? 1 : 0; s <= steps; s++) {
+        const t = s / steps;
+        const i = pieceAt(from.x + (p.x - from.x) * t, from.y + (p.y - from.y) * t);
+        if (i !== null) swipeOver(i);
+      }
+      sw.last = p;
+    }
+  };
 
   const regionFills = useMemo(() => {
     const out: Record<number, string> = {};
@@ -308,8 +385,8 @@ export function ColouringBoard({
   return (
     <div className={styles.board}>
       <div className={styles.art}>
-        <div className={`${styles.square} ${justFinished ? styles.bloom : ""}`}>
-          <ZoomPan radius={VIEW_RADIUS}>
+        <div ref={square} className={`${styles.square} ${justFinished ? styles.bloom : ""}`}>
+          <ZoomPan radius={VIEW_RADIUS} onSwipe={onSwipe}>
             <MandalaSvg
               mandala={mandala}
               regionFills={regionFills}
@@ -319,7 +396,7 @@ export function ColouringBoard({
               className={styles.svg}
               strokeWidth={1}
               nonScalingStroke
-              title="Today's mandala. Tap a piece to colour it, pinch to zoom."
+              title="Today's mandala. Tap or swipe across pieces to colour them, pinch to zoom."
             >
               {overlay && (
                 <g pointerEvents="none" data-testid="drawing-layer">

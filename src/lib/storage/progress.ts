@@ -101,7 +101,7 @@ export function loadPreferences(): Preferences | null {
 export function savePreferences(prefs: Partial<Omit<Preferences, "v">>): boolean {
   const current = loadPreferences();
   return writeJSON(PREFS_KEY, {
-    symmetry: 1000,
+    symmetry: 0, // no symmetry until you choose some
     ...(current ?? {}),
     ...prefs,
     v: STORAGE_VERSION,

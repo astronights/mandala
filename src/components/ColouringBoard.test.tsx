@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateMandala, SymmetryIndex } from "@/lib/mandala";
 import {
@@ -360,5 +360,90 @@ describe("ColouringBoard own colours (free)", () => {
   it("guided colouring has no own colours", () => {
     render(<ColouringBoard mandala={mandala} persist={false} />);
     expect(screen.queryByRole("button", { name: "Pick your own colour" })).toBeNull();
+  });
+});
+
+describe("ColouringBoard swipes and forgiving taps", () => {
+  const targets = targetColours(mandala);
+  const zoom = () => screen.getByTestId("zoom-pan");
+  const ptr = (type: string, x: number, y: number, id = 1) =>
+    fireEvent(
+      zoom(),
+      Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }), {
+        pointerId: id,
+      }),
+    );
+  /** jsdom has no layout: lay `pieces` out in a row, 100px each. */
+  const layOut = (container: HTMLElement, at: (x: number, y: number) => number | null) => {
+    document.elementFromPoint = (x: number, y: number) => {
+      const i = at(x, y);
+      return i === null ? null : piece(container, i);
+    };
+  };
+  const row = (pieces: number[]) => (x: number) => pieces[Math.floor(x / 100)] ?? null;
+  const swipeAcross = (n: number, id = 1) => {
+    ptr("pointerdown", 10, 10, id);
+    for (let x = 30; x < n * 100; x += 40) ptr("pointermove", x, 10, id);
+    ptr("pointerup", n * 100 - 10, 10, id);
+  };
+  afterEach(() => {
+    delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+  });
+
+  it("free: colours every piece the finger passes, as one undo step", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<ColouringBoard mode="free" mandala={mandala} persist={false} />);
+    await user.click(within(symmetryGroup()).getByRole("button", { name: "No symmetry" }));
+    const pieces = [3, 9, 14];
+    layOut(container, row(pieces));
+    swipeAcross(pieces.length);
+    for (const i of pieces) expect(piece(container, i)).toHaveAttribute("fill", colour(0));
+    expect(filledWith(container, colour(0))).toHaveLength(3);
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(filledWith(container, colour(0))).toHaveLength(0);
+  });
+
+  it("guided: a swipe colours only the pieces that want the colour, without nudging", () => {
+    const { container } = render(<ColouringBoard mandala={mandala} persist={false} />);
+    const want = targets.findIndex((t) => t === 0);
+    const other = targets.findIndex((t) => t !== 0);
+    layOut(container, row([other, want]));
+    swipeAcross(2);
+    expect(piece(container, want)).toHaveAttribute("fill", colour(0));
+    expect(piece(container, other).getAttribute("fill")).not.toBe(colour(targets[other]));
+    expect(screen.queryByText(/That piece wants/)).toBeNull();
+  });
+
+  it("a second finger turns a swipe into a pinch: nothing more is coloured", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<ColouringBoard mode="free" mandala={mandala} persist={false} />);
+    await user.click(within(symmetryGroup()).getByRole("button", { name: "No symmetry" }));
+    const pieces = [3, 9, 14];
+    layOut(container, row(pieces));
+    ptr("pointerdown", 10, 10);
+    ptr("pointermove", 60, 10);
+    ptr("pointerdown", 400, 400, 2);
+    ptr("pointermove", 290, 10);
+    expect(piece(container, 3)).toHaveAttribute("fill", colour(0));
+    expect(piece(container, 14).getAttribute("fill")).not.toBe(colour(0));
+  });
+
+  it("guided: a near miss beside a small glowing piece colours it", () => {
+    const { container } = render(<ColouringBoard mandala={mandala} persist={false} />);
+    const small = targets.findIndex((t) => t === 0);
+    const big = targets.findIndex((t) => t !== 0);
+    // The tap lands on `big`; `small` is 12px away.
+    layOut(container, (x, y) => (Math.hypot(x - 512, y - 500) < 3 ? small : big));
+    fireEvent.click(piece(container, big), { clientX: 500, clientY: 500 });
+    expect(piece(container, small)).toHaveAttribute("fill", colour(0));
+    expect(screen.queryByText(/That piece wants/)).toBeNull();
+  });
+
+  it("guided: with nothing glowing nearby, a wrong tap still points at its colour", () => {
+    const { container } = render(<ColouringBoard mandala={mandala} persist={false} />);
+    const big = targets.findIndex((t) => t !== 0);
+    layOut(container, () => big);
+    fireEvent.click(piece(container, big), { clientX: 500, clientY: 500 });
+    expect(screen.getByText(`That piece wants colour ${targets[big] + 1}`)).toBeInTheDocument();
   });
 });

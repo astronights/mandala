@@ -8,7 +8,8 @@ interface Props {
   /** Per-region fills (region index -> CSS colour). Takes precedence over `fills`. */
   regionFills?: Record<number, string> | null;
   /** Makes regions interactive. */
-  onRegionTap?: (index: number) => void;
+  /** A tap on a piece (or on no piece: null), with where it landed in client coordinates. */
+  onRegionTap?: (index: number | null, at: { x: number; y: number }) => void;
   /** Mirror-line angles (degrees, local frame) to draw as faint guides. */
   guides?: number[];
   guidesVisible?: boolean;
@@ -48,7 +49,10 @@ function MandalaSvgImpl({
   const handleClick = onRegionTap
     ? (e: MouseEvent<SVGSVGElement>) => {
         const el = (e.target as Element).closest("[data-index]");
-        if (el) onRegionTap(Number(el.getAttribute("data-index")));
+        onRegionTap(el ? Number(el.getAttribute("data-index")) : null, {
+          x: e.clientX,
+          y: e.clientY,
+        });
       }
     : undefined;
 

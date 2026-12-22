@@ -95,7 +95,7 @@ describe("DrawBoard", () => {
     first.unmount();
 
     const second = setup();
-    expect(second.copies()).toBe(2 * mandala.symmetry);
+    expect(second.copies()).toBe(1); // no symmetry until you choose some
     await user.click(screen.getByRole("button", { name: "Clear" }));
     expect(second.copies()).toBe(0);
   });

@@ -12,7 +12,8 @@ export interface ColouringState {
 }
 
 export type ColouringAction =
-  | { type: "paint"; indices: number[]; colour: number | null }
+  /** `merge`: part of the same swipe as the previous paint, so one undo step for the whole swipe. */
+  | { type: "paint"; indices: number[]; colour: number | null; merge?: boolean }
   | { type: "undo" }
   | { type: "redo" }
   | { type: "clear" }
@@ -46,7 +47,9 @@ export function colouringReducer(state: ColouringState, action: ColouringAction)
           changed = true;
         }
       }
-      return changed ? commit(state, next) : state;
+      if (!changed) return state;
+      if (action.merge && state.past.length) return { fills: next, past: state.past, future: [] };
+      return commit(state, next);
     }
     case "undo": {
       if (state.past.length === 0) return state;

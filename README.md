@@ -6,13 +6,19 @@ answers. Colouring stays on your device. It can be added to the home screen.
 
 - `/`: today's mandala, as a short daily journey in two parts:
   1. **Draw** (optional): **Trace** the day's faint lines, which ink in as
-     your finger follows them, mirrored by the lines of symmetry; or **draw
+     your finger follows them (finishing moves on to colouring by itself);
+     or **draw
      freely** over a faint stencil, with a **paint bucket** that fills the
-     shapes you've closed (mirrored too; the open background never fills);
+     shapes you've closed (the open background never fills);
      or skip it.
   2. **Colour**: **Guided** (the day's colours: pick one, the pieces that want
-     it glow) or **Free** (any of the day's colours, anywhere). Your drawing
+     it glow) or **Free** (any of the day's colours, anywhere). Tap a piece or
+     **swipe** across several (one swipe is one undo step); in guided mode a
+     near miss beside a small glowing piece still colours it. Your drawing
      stays on top while you colour.
+
+  **Lines of symmetry** are off by default: everything is one piece or one
+  stroke at a time until you choose some, and then your choice is remembered.
 
   Free colouring and free drawing also have a **"+"** for your own colours:
   soft tones by default, or any colour. Today's own colours are kept with the
@@ -21,8 +27,8 @@ answers. Colouring stays on your device. It can be added to the home screen.
   "I'm done" (or colouring every piece) finishes the day: the mandala blooms,
   "Mandala No. 34 is complete", and a countdown shows when tomorrow's arrives.
   Choices are remembered, so tomorrow starts the way today went; the steps bar
-  lets people go back or change how they draw or colour at any time. Pinch to
-  zoom, drag to move around.
+  lets people go back or change how they draw or colour at any time. One
+  finger colours, traces or draws; two fingers pinch to zoom and move around.
 
 - `/admin`: **Activity** (players, finishers, time, symmetry use, completion by
   pattern) and **Patterns** (past and upcoming days, seed explorer). Behind a

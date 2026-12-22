@@ -76,3 +76,26 @@ describe("progress", () => {
     expect(progress({ 0: 1 }, 0)).toBe(0);
   });
 });
+
+describe("swipes", () => {
+  it("merge into one undo step", () => {
+    let s = initialColouring();
+    s = colouringReducer(s, { type: "paint", indices: [1], colour: 0 });
+    s = colouringReducer(s, { type: "paint", indices: [2], colour: 0, merge: true });
+    s = colouringReducer(s, { type: "paint", indices: [3], colour: 0, merge: true });
+    expect(s.fills).toEqual({ 1: 0, 2: 0, 3: 0 });
+    expect(s.past).toHaveLength(1);
+    s = colouringReducer(s, { type: "undo" });
+    expect(s.fills).toEqual({});
+  });
+
+  it("start a new step when nothing came before", () => {
+    const s = colouringReducer(initialColouring(), {
+      type: "paint",
+      indices: [1],
+      colour: 0,
+      merge: true,
+    });
+    expect(s.past).toHaveLength(1);
+  });
+});

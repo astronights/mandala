@@ -107,18 +107,39 @@ test("guided colouring fills pieces with the day's colours and points at the rig
   expect(new Set(fills).size).toBe(1);
   expect(css).toContain("oklch");
 
-  // A piece wanting another colour isn't filled; the app says which colour it wants.
-  const other = await page.evaluate(() => {
-    for (const p of document.querySelectorAll<SVGPathElement>("main svg path[data-index]")) {
-      if (p.getAttribute("fill") !== "var(--paper)") continue;
-      const r = p.getBoundingClientRect();
-      if (r.width < 6) continue;
-      if (document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === p) {
-        return p.dataset.index!;
+  // A piece wanting another colour, with nothing glowing within a fingertip (a near
+  // miss beside a glowing piece colours that piece instead), isn't filled; the app
+  // says which colour it wants.
+  const findOther = () =>
+    page.evaluate(() => {
+      const glowsNear = (x: number, y: number) => {
+        for (const r of [6, 12, 18, 24, 30]) {
+          for (let k = 0; k < 12; k++) {
+            const a = (k / 12) * 2 * Math.PI;
+            const el = document.elementFromPoint(x + r * Math.cos(a), y + r * Math.sin(a));
+            if (el?.getAttribute("fill")?.startsWith("color-mix")) return true;
+          }
+        }
+        return false;
+      };
+      for (const p of document.querySelectorAll<SVGPathElement>("main svg path[data-index]")) {
+        if (p.getAttribute("fill") !== "var(--paper)") continue;
+        const r = p.getBoundingClientRect();
+        if (r.width < 6) continue;
+        const x = r.left + r.width / 2;
+        const y = r.top + r.height / 2;
+        if (document.elementFromPoint(x, y) === p && !glowsNear(x, y)) return p.dataset.index!;
       }
-    }
-    return null;
-  });
+      return null;
+    });
+  // Pieces are packed tighter on a phone: try each colour for a clear spot.
+  let other = await findOther();
+  const swatches = page.getByRole("radio", { name: /^Colour \d+$/ });
+  for (let i = 0; other === null && i < (await swatches.count()); i++) {
+    await swatches.nth(i).click();
+    other = await findOther();
+  }
+  expect(other).not.toBeNull();
   const before = await colouredCount(page);
   await tapPiece(page, other!);
   await expect(page.getByText(/That piece wants colour \d/)).toBeVisible();
