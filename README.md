@@ -4,38 +4,34 @@ A calm daily mandala to colour, made for phones. Like Wordle, everyone gets
 the same one each day, but it's a ritual, not a puzzle: no score, no wrong
 answers. Colouring stays on your device. It can be added to the home screen.
 
-- `/`: today's mandala, as a short daily journey in two parts:
-  1. **Draw** (optional), in lines only, in the theme's ink (dark on light,
-     light on dark); all colour happens in the next step: **Trace** the day's faint lines, which ink in as
-     your finger follows them (finishing moves on to colouring by itself);
-     or **draw
-     freely** over a faint stencil; or skip it.
+- `/`: today's mandala, as a short daily ritual in two parts:
+  1. **Trace**: one line at a time, from the centre out, the next line glows
+     softly. The ink flows along the line from your fingertip, mirrored all
+     round, so tracing one petal inks every matching petal. Crossing or
+     sweeping over lines doesn't ink them. A nearly traced line finishes
+     itself, with a gentle pulse (and a light buzz on Android); tiny lines
+     join the next one. Lines are in the theme's ink (dark on light, light on
+     dark), and finishing moves on to colouring by itself. **Skip to
+     colouring** is there for days you just want to colour, and the skip is
+     remembered.
   2. **Colour**: **Guided** (the day's colours: pick one, the pieces that want
-     it glow) or **Free** (any of the day's colours, anywhere). Tap a piece or
-     **swipe** across several (one swipe is one undo step); in guided mode a
-     near miss beside a small glowing piece still colours it. Your drawing
-     stays on top while you colour.
+     it glow) or **Free** (any of the day's colours, anywhere), switched by a
+     toggle in the steps bar. Tap a piece or **swipe** across several (one
+     swipe is one undo step); in guided mode a near miss beside a small
+     glowing piece still colours it. Your tracing becomes the mandala's lines:
+     the mandala's own lines fade underneath it.
 
-     After **drawing freely**, colouring is about your drawing instead: tap
-     inside a shape you closed (or swipe across several) to fill it, mirrored
-     by the lines of symmetry. The open background never fills, and the
-     day's mandala stays a faint stencil. With nothing closed yet, it offers
-     to go back to drawing or to colour the day's mandala instead.
+  **Lines of symmetry** (colouring) are off by default: one piece at a time
+  until you choose some, and then your choice is remembered.
 
-  **Lines of symmetry** are off by default: everything is one piece or one
-  stroke at a time until you choose some, and then your choice is remembered.
-
-  Free colouring and free drawing also have a **"+"** for your own colours:
-  soft tones by default, or any colour. Today's own colours are kept with the
-  day's work, and your last three are offered again on later days.
+  Free colouring also has a **"+"** for your own colours: soft tones by
+  default, or any colour. Today's own colours are kept with the day's work,
+  and your last three are offered again on later days.
 
   "I'm done" (or colouring every piece) finishes the day: the mandala blooms,
   "Mandala No. 34 is complete", and a countdown shows when tomorrow's arrives.
-  There are no choices to make first: a new player starts on Trace, then the
-  day's colours. A toggle in the steps bar switches either step (Trace | Free,
-  Guided | Free); moving on without drawing skips the drawing. Choices are
-  remembered, so tomorrow starts the way today went. One
-  finger colours, traces or draws; two fingers pinch to zoom and move around.
+  Guided and Free each keep their own colouring for the day. One finger
+  colours or traces; two fingers pinch to zoom and move around.
 
 - `/admin`: **Activity** (players, finishers, time, symmetry use, completion by
   pattern) and **Patterns** (past and upcoming days, seed explorer). Behind a
@@ -67,7 +63,7 @@ npm test               # unit and component tests (Vitest)
 npm run test:coverage
 npm run lint && npm run typecheck && npm run format:check
 npm run build && npm run e2e   # Playwright against the production build (desktop + phone)
-npm run icons          # re-render the home-screen icons from the generator
+npm run icons          # re-render the icons (transparent for tabs, on paper for home screens)
 ```
 
 CI (`.github/workflows/ci.yml`) runs all of the above on every push to `main`

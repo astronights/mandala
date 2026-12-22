@@ -1,13 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import {
-  nearestSymmetry,
-  SYMMETRY_OFF,
-  symmetryOptions,
-  VIEW_RADIUS,
-  type Mandala,
-} from "@/lib/mandala";
+import { VIEW_RADIUS, type Mandala } from "@/lib/mandala";
 import { strokePath, type Point } from "@/lib/draw";
 import {
   chunksPath,
@@ -15,40 +9,51 @@ import {
   encodeInked,
   inkedList,
   newProgress,
+  nextLine,
+  partialPath,
   passPoint,
+  settleLines,
   TRACE_MODEL_VERSION,
   traceModelFor,
   traceShare,
 } from "@/lib/trace";
-import { loadPreferences, loadTrace, savePreferences, saveTrace } from "@/lib/storage/progress";
+import { loadTrace, saveTrace } from "@/lib/storage/progress";
 import { PlayTracker } from "@/lib/activity/tracker";
-import { drawHint, screenToView } from "./DrawBoard";
+import { screenToView, screenUnitsPerPx } from "@/lib/view";
 import { MandalaSvg } from "./MandalaSvg";
-import { SymmetryPicker } from "./SymmetryPicker";
 import { ZoomPan } from "./ZoomPan";
+import controls from "./controls.module.css";
 import styles from "./ColouringBoard.module.css";
 
-const FULL_SYMMETRY = 1000;
+/**
+ * Tracing today's mandala, the calm first part of the day.
+ *
+ * - One line at a time, from the centre out: the next line glows softly.
+ * - The ink follows your fingertip along the line, mirrored all round, so
+ *   tracing one petal inks every matching petal.
+ * - A line that's nearly traced finishes itself, with a gentle pulse (and
+ *   a light buzz where phones allow it).
+ * - Lines are in the theme's ink; what you trace becomes the mandala's
+ *   lines when you colour it.
+ */
+
 /** How close (on screen) a finger must pass for a line to count. */
 const TOLERANCE_PX = 9;
 /** Ignore the first few units of a stroke, so taps don't ink lines. */
 const START_DEADZONE = 6;
+/** How long a finished line pulses. */
+const PULSE_MS = 1100;
 
 interface Props {
   mandala: Mandala;
   persist?: boolean;
   track?: boolean;
-  /** Move on to colouring. */
+  /** Move on to colouring (or skip to it, with nothing traced). */
   onNext?: () => void;
   /** Converts a pointer position to view coordinates; injectable for tests. */
   toView?: (svg: SVGSVGElement, clientX: number, clientY: number) => Point | null;
   /** View units per screen pixel; injectable for tests. */
   unitsPerPx?: (svg: SVGSVGElement) => number;
-}
-
-function screenUnitsPerPx(svg: SVGSVGElement): number {
-  const a = svg.getScreenCTM()?.a;
-  return a ? 1 / a : 1;
 }
 
 /** Pause between finishing the trace and moving on to colouring. */
@@ -62,15 +67,17 @@ export function TraceBoard({
   toView = screenToView,
   unitsPerPx = screenUnitsPerPx,
 }: Props) {
-  const n = mandala.symmetry;
-  const palette = mandala.palette.colours;
-  const options = useMemo(() => symmetryOptions(n), [n]);
+  // Tracing is always mirrored all round.
+  const lines = mandala.symmetry;
   const model = useMemo(() => traceModelFor(mandala), [mandala]);
 
   const progress = useRef(newProgress(model));
   // Inked chunks in the order they inked: each renders as its own small path.
   const [inked, setInked] = useState<number[]>([]);
-  const [lines, setLines] = useState(n);
+  // Ink on its way along a chunk (redrawn as the finger moves).
+  const [partial, setPartial] = useState("");
+  const [pulse, setPulse] = useState<number[]>([]);
+  const pulseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [trail, setTrail] = useState<Point[] | null>(null);
   const [loaded, setLoaded] = useState(!persist);
   const stroke = useRef<{
@@ -92,17 +99,15 @@ export function TraceBoard({
     progress.current = newProgress(model, restored);
     setInked(inkedList(progress.current));
     setStartedDone(restored.length >= model.chunks.length);
-    const prefs = loadPreferences();
-    setLines(nearestSymmetry(n, prefs ? prefs.symmetry : SYMMETRY_OFF));
     setLoaded(true);
-  }, [persist, mandala.date, model, n, palette.length]);
+  }, [persist, mandala.date, model]);
 
   useEffect(() => {
     if (!persist || !loaded) return;
     saveTrace({
       date: mandala.date,
       model: TRACE_MODEL_VERSION,
-      ink: 0, // lines are always in the theme's ink now
+      ink: 0, // lines are always in the theme's ink
       inked: encodeInked(inked, model.chunks.length),
     });
   }, [persist, loaded, mandala.date, inked, model.chunks.length]);
@@ -125,9 +130,27 @@ export function TraceBoard({
     };
   }, [track, mandala.date, mandala.version]);
 
+  useEffect(
+    () => () => {
+      if (pulseTimer.current) clearTimeout(pulseTimer.current);
+    },
+    [],
+  );
+
   const share = inked.length / Math.max(1, model.chunks.length);
   const pct = Math.round(share * 100);
   const done = share >= 1;
+  // The next line to trace glows: what's left of it.
+  const glow = useMemo(() => {
+    const isInked = new Uint8Array(model.chunks.length);
+    for (const c of inked) isInked[c] = 1;
+    const next = nextLine(model, isInked);
+    if (next === null) return "";
+    return chunksPath(
+      model,
+      model.lines[next].chunks.filter((c) => !isInked[c]),
+    );
+  }, [model, inked]);
 
   // Finishing the trace moves on to colouring after a short, calm pause.
   const moving = done && !!onNext && loaded && !startedDone;
@@ -152,7 +175,21 @@ export function TraceBoard({
       ];
       newly.push(...passPoint(model, progress.current, p, lines, tolerance, dir));
     }
+    const settled = settleLines(model, progress.current, newly);
+    newly.push(...settled.chunks);
     if (newly.length) setInked((prev) => [...prev, ...newly]);
+    setPartial(partialPath(model, progress.current));
+    if (settled.lines.length) {
+      // A line is finished: a gentle pulse, and a light buzz where phones allow it.
+      setPulse(settled.lines.flatMap((li) => model.lines[li].chunks));
+      if (pulseTimer.current) clearTimeout(pulseTimer.current);
+      pulseTimer.current = setTimeout(() => setPulse([]), PULSE_MS);
+      try {
+        navigator.vibrate?.(12);
+      } catch {
+        // Not allowed here: fine.
+      }
+    }
   };
 
   const svgOf = (e: PointerEvent<Element>) => (e.currentTarget as SVGElement).ownerSVGElement!;
@@ -203,13 +240,7 @@ export function TraceBoard({
     }
   };
 
-  const chooseLines = (k: number) => {
-    setLines(k);
-    if (persist) savePreferences({ symmetry: k === n ? FULL_SYMMETRY : k });
-  };
-
-  // Drawing is lines only, in the theme's ink (dark on light, light on dark): colour comes next.
-  const inkCss = "var(--ink)";
+  const pulseD = useMemo(() => (pulse.length ? chunksPath(model, pulse) : ""), [model, pulse]);
 
   return (
     <div className={styles.board}>
@@ -222,11 +253,24 @@ export function TraceBoard({
               strokeWidth={1}
               nonScalingStroke
               faint
-              title="Today's mandala. Follow its faint lines to trace it, pinch to zoom."
+              title="Today's mandala. Follow the glowing line to trace it, pinch to zoom."
             >
+              {glow && (
+                <path
+                  d={glow}
+                  className={styles.traceGlow}
+                  fill="none"
+                  strokeWidth={12}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                  pointerEvents="none"
+                  data-testid="trace-next"
+                />
+              )}
               <g
                 fill="none"
-                stroke={inkCss}
+                stroke="var(--ink)"
                 strokeWidth={2}
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -241,12 +285,38 @@ export function TraceBoard({
                   />
                 ))}
               </g>
+              {partial && (
+                <path
+                  d={partial}
+                  fill="none"
+                  stroke="var(--ink)"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                  pointerEvents="none"
+                  data-testid="trace-partial"
+                />
+              )}
+              {pulseD && (
+                <path
+                  key={pulseD.length}
+                  d={pulseD}
+                  className={styles.tracePulse}
+                  fill="none"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                  pointerEvents="none"
+                  data-testid="trace-pulse"
+                />
+              )}
               {trail && trail.length > 1 && (
                 <path
                   d={strokePath(trail)}
                   fill="none"
                   stroke="var(--ink)"
-                  strokeOpacity={0.18}
+                  strokeOpacity={0.12}
                   strokeWidth={10}
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -280,29 +350,35 @@ export function TraceBoard({
                 ? "Beautifully traced. On to colouring…"
                 : done
                   ? "Beautifully traced"
-                  : "Follow the faint lines"}
+                  : inked.length
+                    ? "Follow the glowing line"
+                    : "Trace the glowing line with your finger"}
             </span>
             <span data-testid="trace-progress">{pct}% traced</span>
           </div>
           <div className={styles.traceBar} aria-hidden>
-            <span style={{ width: `${pct}%`, background: inkCss }} />
+            <span style={{ width: `${pct}%`, background: "var(--ink)" }} />
           </div>
         </div>
 
-        <SymmetryPicker
-          options={options}
-          value={lines}
-          max={n}
-          onChange={chooseLines}
-          hint={drawHint}
-        />
-
         {onNext && (
           <div className={styles.actions}>
-            <span className={styles.progressNote}>You can come back to it any time</span>
-            <button type="button" className={styles.doneButton} onClick={onNext}>
-              Colour it →
-            </button>
+            {inked.length ? (
+              <>
+                <span className={styles.progressNote}>You can come back to it any time</span>
+                <button type="button" className={styles.doneButton} onClick={onNext}>
+                  Colour it →
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className={`${controls.textButton} ${styles.skipLink}`}
+                onClick={onNext}
+              >
+                Skip to colouring
+              </button>
+            )}
           </div>
         )}
       </div>

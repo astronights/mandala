@@ -63,6 +63,8 @@ interface Props {
   overlay?: ReactNode;
   /** Heading once finished. */
   finishTitle?: string;
+  /** Fade the mandala's own lines, e.g. when your tracing draws them instead. */
+  lineOpacity?: number;
 }
 
 export { symmetryHint } from "./SymmetryPicker";
@@ -81,6 +83,7 @@ export function ColouringBoard({
   revealStepMs = REVEAL_STEP_MS,
   overlay,
   finishTitle = "Today’s mandala is complete",
+  lineOpacity,
 }: Props) {
   const guided = mode === "guided";
   const n = mandala.symmetry;
@@ -396,6 +399,7 @@ export function ColouringBoard({
               className={styles.svg}
               strokeWidth={1}
               nonScalingStroke
+              lineOpacity={lineOpacity}
               title="Today's mandala. Tap or swipe across pieces to colour them, pinch to zoom."
             >
               {overlay && (

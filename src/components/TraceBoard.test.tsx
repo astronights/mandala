@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateMandala } from "@/lib/mandala";
-import { encodeInked, TRACE_MODEL_VERSION, traceModelFor, type Point } from "@/lib/trace";
+import {
+  chunksPath,
+  encodeInked,
+  TRACE_MODEL_VERSION,
+  traceModelFor,
+  type Point,
+} from "@/lib/trace";
 import { loadTrace, saveTrace } from "@/lib/storage/progress";
 import { AUTO_NEXT_MS, TraceBoard } from "./TraceBoard";
 
@@ -62,14 +68,53 @@ describe("TraceBoard", () => {
     expect(screen.getByTestId("trace-progress")).not.toHaveTextContent("0% traced");
   });
 
-  it("traces just one copy with symmetry off", async () => {
-    const user = userEvent.setup();
+  it("is always mirrored all round: tracing one copy inks every copy", () => {
     const { follow, inkedCount } = setup({ persist: false });
-    const group = screen.getByRole("group", { name: "Lines of symmetry" });
-    await user.click(within(group).getByRole("button", { name: "No symmetry" }));
+    expect(screen.queryByRole("group", { name: "Lines of symmetry" })).toBeNull();
     follow(leadIn(chunk.pts));
-    expect(inkedCount()).toBeGreaterThan(0);
-    expect(inkedCount()).toBeLessThan(mandala.symmetry);
+    expect(inkedCount()).toBeGreaterThanOrEqual(mandala.symmetry);
+  });
+
+  it("glows the next line to trace, from the centre out", () => {
+    setup({ persist: false });
+    const first = model.lines[0];
+    expect(screen.getByTestId("trace-next")).toHaveAttribute("d", chunksPath(model, first.chunks));
+    expect(screen.getByText("Trace the glowing line with your finger")).toBeInTheDocument();
+  });
+
+  it("moves the glow on once a line is done, with a pulse", () => {
+    // Everything of the first line but one chunk is already traced.
+    const first = model.lines[0].chunks;
+    saveTrace({
+      date: DATE,
+      model: TRACE_MODEL_VERSION,
+      ink: 0,
+      inked: encodeInked(first.slice(1), model.chunks.length),
+    });
+    const vibrate = vi.fn();
+    Object.defineProperty(navigator, "vibrate", { value: vibrate, configurable: true });
+    const { follow } = setup();
+    follow(leadIn(model.chunks[first[0]].pts));
+    expect(screen.getByTestId("trace-pulse")).toBeInTheDocument();
+    expect(vibrate).toHaveBeenCalled();
+    // The whole first line is inked, and the glow has moved on to what's left of the next.
+    const inked = new Set(
+      [...screen.getByTestId("inked").querySelectorAll("path")].map((p) =>
+        Number(p.getAttribute("data-chunk")),
+      ),
+    );
+    expect(first.every((c) => inked.has(c))).toBe(true);
+    const left = model.lines[1].chunks.filter((c) => !inked.has(c));
+    expect(screen.getByTestId("trace-next")).toHaveAttribute("d", chunksPath(model, left));
+  });
+
+  it("inks smoothly up to the finger, before a whole piece is done", () => {
+    const { ptr } = setup({ persist: false });
+    const pts = leadIn(chunk.pts);
+    ptr("pointerdown", ...pts[0]);
+    // Part of the way along.
+    for (const p of pts.slice(1, 2 + Math.floor(chunk.pts.length / 2))) ptr("pointermove", ...p);
+    expect(screen.getByTestId("trace-partial").getAttribute("d")).toMatch(/^M/);
   });
 
   it("doesn't ink anything for a tap or a second finger", () => {
@@ -101,12 +146,17 @@ describe("TraceBoard", () => {
     expect(inkedCount()).toBe(0);
   });
 
-  it("moves on to colouring", async () => {
+  it("can skip to colouring before tracing, and move on to it after", async () => {
     const onNext = vi.fn();
     const user = userEvent.setup();
-    setup({ persist: false, onNext });
+    const { follow } = setup({ persist: false, onNext });
+    expect(screen.queryByRole("button", { name: "Colour it →" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Skip to colouring" }));
+    expect(onNext).toHaveBeenCalledTimes(1);
+    follow(leadIn(chunk.pts));
+    expect(screen.queryByRole("button", { name: "Skip to colouring" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Colour it →" }));
-    expect(onNext).toHaveBeenCalled();
+    expect(onNext).toHaveBeenCalledTimes(2);
   });
 
   it("moves on by itself, after a pause, when the last line is traced", async () => {
@@ -129,7 +179,7 @@ describe("TraceBoard", () => {
 
     const onNext = vi.fn();
     const { follow } = setup({ onNext });
-    expect(screen.getByText("Follow the faint lines")).toBeInTheDocument();
+    expect(screen.getByText("Follow the glowing line")).toBeInTheDocument();
     follow(leadIn(chunk.pts));
     expect(screen.getByTestId("trace-progress")).toHaveTextContent("100% traced");
     expect(screen.getByText(/On to colouring/)).toBeInTheDocument();

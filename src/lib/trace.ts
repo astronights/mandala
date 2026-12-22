@@ -13,6 +13,19 @@ export type Point = [number, number];
 
 export interface TraceChunk {
   pts: Point[];
+  /** The region whose outline this is. */
+  region: number;
+}
+
+/**
+ * A "line" to trace: every chunk of one design group (a ring, a set of
+ * petals), so tracing one copy inks them all. Lines are ordered from the
+ * centre out, and traced one at a time.
+ */
+export interface TraceLine {
+  chunks: number[];
+  /** Mean distance from the centre, for ordering. */
+  radius: number;
 }
 
 export interface TraceModel {
@@ -29,6 +42,9 @@ export interface TraceModel {
   /** Unit direction of the line at each point (0, 0 where a chunk is a single point). */
   tx: Float64Array;
   ty: Float64Array;
+  /** Lines from the centre out, and each chunk's line. */
+  lines: TraceLine[];
+  lineOf: Int32Array;
 }
 
 /** Bump when chunking changes, so saved progress from an older model is discarded. */
@@ -256,7 +272,7 @@ export function buildTraceModel(m: Mandala): TraceModel {
     let run: Point[] = [];
     let length = 0;
     const flush = () => {
-      if (run.length >= 2) chunks.push({ pts: run });
+      if (run.length >= 2) chunks.push({ pts: run, region: i });
       run = [];
       length = 0;
     };
@@ -310,7 +326,48 @@ export function buildTraceModel(m: Mandala): TraceModel {
     });
   });
 
-  return { chunks, offsets, totalPoints: total, grid, chunkOf, xs, ys, tx, ty };
+  // Group chunks into lines by design group, ordered from the centre out.
+  const byGroup = new Map<string, number[]>();
+  chunks.forEach((c, ci) => {
+    const g = m.regions[c.region].group;
+    let list = byGroup.get(g);
+    if (!list) byGroup.set(g, (list = []));
+    list.push(ci);
+  });
+  const sorted: TraceLine[] = [...byGroup.values()]
+    .map((list) => {
+      let sum = 0;
+      let count = 0;
+      for (const ci of list) {
+        for (const [x, y] of chunks[ci].pts) {
+          sum += Math.hypot(x, y);
+          count++;
+        }
+      }
+      return { chunks: list, radius: count ? sum / count : 0 };
+    })
+    .sort((a, b) => a.radius - b.radius);
+  // Tiny lines (like a little centre flower) are fiddly on a phone: each joins
+  // the line after it, and finishes itself once that one is traced.
+  const copyLength = (l: TraceLine) => (l.chunks.length * CHUNK_LENGTH) / Math.max(1, m.symmetry);
+  const merged: TraceLine[] = [];
+  let carry: TraceLine | null = null;
+  for (const l of sorted) {
+    const line: TraceLine = carry
+      ? { chunks: [...carry.chunks, ...l.chunks], radius: carry.radius }
+      : l;
+    carry = copyLength(line) < MIN_LINE_LENGTH ? line : null;
+    if (!carry) merged.push(line);
+  }
+  if (carry) {
+    if (merged.length) merged[merged.length - 1].chunks.push(...carry.chunks);
+    else merged.push(carry);
+  }
+  const lines = merged;
+  const lineOf = new Int32Array(chunks.length);
+  lines.forEach((l, li) => l.chunks.forEach((ci) => (lineOf[ci] = li)));
+
+  return { chunks, offsets, totalPoints: total, grid, chunkOf, xs, ys, tx, ty, lines, lineOf };
 }
 
 /* ── Tracing progress ──────────────────────────────────────────────────── */
@@ -473,4 +530,85 @@ export function traceModelFor(m: Mandala): TraceModel {
   let model = models.get(m);
   if (!model) models.set(m, (model = buildTraceModel(m)));
   return model;
+}
+
+/* ── Lines, one at a time ──────────────────────────────────────────────── */
+
+/** Lines shorter than this (per copy, view units) join the next line. */
+export const MIN_LINE_LENGTH = 90;
+
+/** A line is finished once this share of it is inked; the rest then inks itself. */
+export const LINE_DONE = 0.85;
+
+/** Share of a line's chunks inked, 0..1. */
+export function lineShare(model: TraceModel, progress: TraceProgress, line: number): number {
+  const list = model.lines[line].chunks;
+  let n = 0;
+  for (const c of list) n += progress.inked[c];
+  return list.length ? n / list.length : 1;
+}
+
+/**
+ * Finish any line that's nearly traced: its last little gaps (often tiny,
+ * fiddly bits) ink themselves. Returns the chunks this inked and the lines
+ * it finished. Mutates `progress`.
+ */
+export function settleLines(
+  model: TraceModel,
+  progress: TraceProgress,
+  touched: Iterable<number>,
+): { chunks: number[]; lines: number[] } {
+  const out = { chunks: [] as number[], lines: [] as number[] };
+  const lines = new Set<number>();
+  for (const c of touched) lines.add(model.lineOf[c]);
+  for (const li of lines) {
+    const list = model.lines[li].chunks;
+    // A line that just changed and is now whole was finished by this stroke.
+    if (list.every((c) => progress.inked[c])) {
+      out.lines.push(li);
+      continue;
+    }
+    if (lineShare(model, progress, li) < LINE_DONE) continue;
+    for (const c of list) {
+      if (progress.inked[c]) continue;
+      progress.inked[c] = 1;
+      progress.inkedCount++;
+      out.chunks.push(c);
+    }
+    out.lines.push(li);
+  }
+  return out;
+}
+
+/** The line to trace next: the first, from the centre out, that isn't finished. */
+export function nextLine(model: TraceModel, inked: ArrayLike<number>): number | null {
+  for (let li = 0; li < model.lines.length; li++) {
+    if (model.lines[li].chunks.some((c) => !inked[c])) return li;
+  }
+  return null;
+}
+
+/**
+ * Ink that hasn't made a whole chunk yet: runs of passed points, so the ink
+ * follows the finger smoothly instead of appearing a chunk at a time.
+ */
+export function partialPath(model: TraceModel, progress: TraceProgress): string {
+  let d = "";
+  model.chunks.forEach((c, ci) => {
+    if (progress.inked[ci]) return;
+    const start = model.offsets[ci];
+    let run: Point[] = [];
+    const flush = () => {
+      if (run.length >= 2) {
+        d += `M${run.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}`;
+      }
+      run = [];
+    };
+    for (let k = 0; k < c.pts.length; k++) {
+      if (progress.hits[start + k]) run.push(c.pts[k]);
+      else flush();
+    }
+    flush();
+  });
+  return d;
 }

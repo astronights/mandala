@@ -236,11 +236,13 @@ export function loadFlow(date: string): DayFlow {
   const saved = readJSON(flowKey(date), isDayFlow);
   // Days saved before there were defaults may have no choice yet.
   if (saved && saved.date === date) {
-    return { ...saved, draw: saved.draw ?? "trace", colour: saved.colour ?? "guided" };
+    // Free drawing is gone: those days trace instead.
+    const draw = saved.draw === "skip" ? "skip" : "trace";
+    return { ...saved, draw, colour: saved.colour ?? "guided" };
   }
   const prefs = loadPreferences();
   // First time: trace the day's lines, then the day's colours.
-  const draw = prefs?.draw ?? "trace";
+  const draw = prefs?.draw === "skip" ? "skip" : "trace";
   return {
     v: STORAGE_VERSION,
     date,

@@ -161,9 +161,16 @@ describe("the day's journey", () => {
   });
 
   it("keeps today's journey once it's saved", () => {
-    saveFlow({ date: "2026-12-22", step: "colour", draw: "free", colour: "guided" });
+    saveFlow({ date: "2026-12-22", step: "colour", draw: "skip", colour: "free" });
     savePreferences({ draw: "trace" });
-    expect(loadFlow("2026-12-22")).toMatchObject({ step: "colour", draw: "free" });
+    expect(loadFlow("2026-12-22")).toMatchObject({ step: "colour", draw: "skip", colour: "free" });
+  });
+
+  it("turns old free-drawing days and choices into tracing", () => {
+    saveFlow({ date: "2026-12-22", step: "draw", draw: "free", colour: "guided" });
+    expect(loadFlow("2026-12-22")).toMatchObject({ step: "draw", draw: "trace" });
+    savePreferences({ draw: "free" });
+    expect(loadFlow("2026-12-23")).toMatchObject({ step: "draw", draw: "trace" });
   });
 
   it("rejects unknown choices", () => {

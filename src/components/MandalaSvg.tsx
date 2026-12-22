@@ -20,6 +20,8 @@ interface Props {
   nonScalingStroke?: boolean;
   /** Show the pattern faintly, as a stencil to draw over. */
   faint?: boolean;
+  /** Fade just the lines (not the colours), e.g. under your own tracing. */
+  lineOpacity?: number;
   /** Extra SVG content drawn on top, in the same (zoomable) coordinates. */
   children?: ReactNode;
 }
@@ -36,6 +38,7 @@ function MandalaSvgImpl({
   strokeWidth = 1.4,
   nonScalingStroke = false,
   faint = false,
+  lineOpacity,
   children,
 }: Props) {
   const vectorEffect = nonScalingStroke ? "non-scaling-stroke" : undefined;
@@ -78,6 +81,7 @@ function MandalaSvgImpl({
         strokeWidth={strokeWidth}
         strokeLinejoin="round"
         opacity={faint ? 0.32 : undefined}
+        strokeOpacity={lineOpacity}
       >
         {mandala.regions.map((r, i) => (
           <path

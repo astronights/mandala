@@ -347,3 +347,44 @@
   font-size: 13px;
   color: var(--muted);
 }
+
+/* Trace: the next line to follow glows softly. */
+.traceGlow {
+  stroke: var(--focus);
+  stroke-opacity: 0.55;
+  animation: traceGlow 2.4s ease-in-out infinite;
+}
+
+@keyframes traceGlow {
+  50% {
+    stroke-opacity: 0.25;
+  }
+}
+
+/* Trace: a finished line pulses once. */
+.tracePulse {
+  stroke: var(--ink);
+  animation: tracePulse 1.1s ease-out forwards;
+}
+
+@keyframes tracePulse {
+  from {
+    stroke-width: 8px;
+    stroke-opacity: 0.45;
+  }
+  to {
+    stroke-width: 2px;
+    stroke-opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .traceGlow,
+  .tracePulse {
+    animation: none;
+  }
+}
+
+.skipLink {
+  margin: 0 auto;
+}
