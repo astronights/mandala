@@ -12,6 +12,7 @@ import {
   type Step,
 } from "@/lib/storage/progress";
 import { ColouringBoard } from "./ColouringBoard";
+import { ShareButton } from "./ShareButton";
 import { TraceBoard } from "./TraceBoard";
 import styles from "./Journey.module.css";
 
@@ -115,6 +116,7 @@ export function Journey({ mandala }: Props) {
         mandala={mandala}
         overlay={<TraceLayer mandala={mandala} />}
         lineOpacity={LINES_UNDER_TRACING}
+        finishExtra={<ShareButton mandala={mandala} />}
         finishTitle={number ? `Mandala No. ${number} is complete` : undefined}
       />
     );

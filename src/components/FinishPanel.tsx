@@ -1,19 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { formatCountdown, msUntilNextDay } from "@/lib/day";
 import styles from "./FinishPanel.module.css";
 
 interface Props {
   title: string;
-  /** e.g. "Keep colouring", "Colour it freely" */
+  /** e.g. "Keep colouring" */
   actionLabel?: string;
   onAction?: () => void;
   now?: () => Date;
+  /** More to offer, e.g. sharing. */
+  children?: ReactNode;
 }
 
 /** Shown in place of the controls once today's mandala is finished. */
-export function FinishPanel({ title, actionLabel, onAction, now = () => new Date() }: Props) {
+export function FinishPanel({
+  title,
+  actionLabel,
+  onAction,
+  now = () => new Date(),
+  children,
+}: Props) {
   const [ms, setMs] = useState(() => msUntilNextDay(now()));
 
   useEffect(() => {
@@ -33,6 +41,7 @@ export function FinishPanel({ title, actionLabel, onAction, now = () => new Date
           {actionLabel}
         </button>
       )}
+      {children}
     </section>
   );
 }

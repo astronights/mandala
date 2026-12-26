@@ -29,6 +29,10 @@ answers. Colouring stays on your device. It can be added to the home screen.
 
   "I'm done" (or colouring every piece) finishes the day: the mandala blooms,
   "Mandala No. 34 is complete", and a countdown shows when tomorrow's arrives.
+  **Share** sends a card of the day's mandala (its number, the date and your
+  streak of days in a row), a short line and the link through the phone's
+  share sheet; on a computer it copies the line and link. The streak is
+  counted on the device from the days you finished.
   One finger
   colours or traces; two fingers pinch to zoom and move around.
 

@@ -55,6 +55,8 @@ interface Props {
   finishTitle?: string;
   /** Fade the mandala's own lines, e.g. when your tracing draws them instead. */
   lineOpacity?: number;
+  /** Offered once finished, e.g. sharing. */
+  finishExtra?: ReactNode;
 }
 
 export { symmetryHint } from "./SymmetryPicker";
@@ -72,6 +74,7 @@ export function ColouringBoard({
   overlay,
   finishTitle = "Today’s mandala is complete",
   lineOpacity,
+  finishExtra,
 }: Props) {
   // Colouring is guided: the day's colours, piece by piece.
   const mode = "guided";
@@ -369,7 +372,7 @@ export function ColouringBoard({
 
       {done ? (
         <div className={styles.dock}>
-          <FinishPanel title={finishTitle} />
+          <FinishPanel title={finishTitle}>{finishExtra}</FinishPanel>
         </div>
       ) : (
         <div className={styles.dock}>
