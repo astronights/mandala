@@ -2,11 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { mandalaNumber, type Mandala } from "@/lib/mandala";
-import { chunksPath, decodeInked, TRACE_MODEL_VERSION, traceModelFor } from "@/lib/trace";
+import { chunksPath, traceModelFor } from "@/lib/trace";
 import {
   hasDrawing,
   loadFlow,
-  loadTrace,
   savePreferences,
   saveFlow,
   type DayFlow,
@@ -21,18 +20,22 @@ import styles from "./Journey.module.css";
  * colours. Tracing can be skipped (and the skip is remembered for tomorrow).
  */
 
-/** How faint the mandala's own lines are under your tracing, while colouring. */
+/** How faint the mandala's own lines are under the ink, while colouring. */
 export const LINES_UNDER_TRACING = 0.35;
 
-/** Your tracing, the day's lines in ink, shown on top while you colour. */
+/**
+ * The day's lines, fully traced in ink, shown on top while you colour. You
+ * always colour a whole, crisp mandala, however much of it you traced (or
+ * if you skipped); your own tracing is kept for the trace step.
+ */
 export function TraceLayer({ mandala }: { mandala: Mandala }) {
   const d = useMemo(() => {
-    const saved = loadTrace(mandala.date, TRACE_MODEL_VERSION);
-    if (!saved) return null;
     const model = traceModelFor(mandala);
-    return chunksPath(model, decodeInked(saved.inked, model.chunks.length)) || null;
+    return chunksPath(
+      model,
+      model.chunks.map((_, i) => i),
+    );
   }, [mandala]);
-  if (!d) return null;
   return (
     <path
       d={d}
@@ -103,7 +106,6 @@ export function Journey({ mandala }: Props) {
   };
 
   const number = mandalaNumber(date);
-  const traced = flow.step === "colour" && hasDrawing(date, "trace");
   const body =
     flow.step === "draw" ? (
       <TraceBoard key={`${date}:trace`} mandala={mandala} onNext={toColour} />
@@ -111,8 +113,8 @@ export function Journey({ mandala }: Props) {
       <ColouringBoard
         key={`${date}:guided`}
         mandala={mandala}
-        overlay={traced ? <TraceLayer mandala={mandala} /> : undefined}
-        lineOpacity={traced ? LINES_UNDER_TRACING : undefined}
+        overlay={<TraceLayer mandala={mandala} />}
+        lineOpacity={LINES_UNDER_TRACING}
         finishTitle={number ? `Mandala No. ${number} is complete` : undefined}
       />
     );

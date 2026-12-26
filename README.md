@@ -18,8 +18,10 @@ answers. Colouring stays on your device. It can be added to the home screen.
   2. **Colour** with the day's colours: pick one, and the pieces that want it
      glow. Tap a piece or **swipe** across several (one swipe is one undo
      step); a near miss beside a small glowing piece still colours it, and a
-     wrong piece points at the colour it wants. Your tracing becomes the
-     mandala's lines: the mandala's own lines fade underneath it.
+     wrong piece points at the colour it wants. You always colour a
+     whole, crisp mandala in ink, however much you traced (or if you
+     skipped); your tracing is kept for when you go back to it, and the trace
+     step shows only the stencil, not your colours.
 
   **Lines of symmetry** (one choice, shared by tracing and colouring) are off
   by default: one line or piece at a time until you choose some, and then

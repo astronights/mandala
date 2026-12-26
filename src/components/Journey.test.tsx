@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateMandala } from "@/lib/mandala";
-import { encodeInked, TRACE_MODEL_VERSION, traceModelFor } from "@/lib/trace";
+import { chunksPath, encodeInked, TRACE_MODEL_VERSION, traceModelFor } from "@/lib/trace";
 import { loadFlow, loadPreferences, saveTrace, savePreferences } from "@/lib/storage/progress";
 import { Journey, LINES_UNDER_TRACING } from "./Journey";
 
@@ -61,26 +61,35 @@ describe("Journey", () => {
     expect(await screen.findByRole("radiogroup", { name: "Colour" })).toBeInTheDocument();
   });
 
-  it("colours under your tracing: its ink becomes the lines, the mandala's own fade", async () => {
+  const inkLayer = () => screen.getByTestId("drawing-layer").querySelector("path")!;
+  const allLines = () => {
+    const model = traceModelFor(mandala);
+    return chunksPath(
+      model,
+      model.chunks.map((_, i) => i),
+    );
+  };
+
+  it("colours a fully traced mandala in ink, even if only some was traced", async () => {
     traceSome();
     const user = userEvent.setup();
     render(<Journey mandala={mandala} />);
     await user.click(await screen.findByRole("button", { name: "Colour it →" }));
-    const layer = await screen.findByTestId("drawing-layer");
-    const path = layer.querySelector("path")!;
-    expect(path).toHaveAttribute("stroke", "var(--ink)");
-    expect(path.getAttribute("d")).toMatch(/^M/);
+    await screen.findByTestId("drawing-layer");
+    expect(inkLayer()).toHaveAttribute("stroke", "var(--ink)");
+    expect(inkLayer()).toHaveAttribute("d", allLines());
     const lines = document.querySelector("path[data-index]")!.parentElement!;
     expect(lines).toHaveAttribute("stroke-opacity", String(LINES_UNDER_TRACING));
+    // Your own tracing is kept, to carry on with later.
+    await user.click(screen.getByRole("button", { name: /^1\s*Trace/ }));
+    expect(screen.getByTestId("trace-progress")).not.toHaveTextContent("100% traced");
   });
 
-  it("without tracing, colours the mandala with its own lines", async () => {
+  it("colours a fully traced mandala after skipping, too", async () => {
     savePreferences({ draw: "skip", colour: "guided" });
     render(<Journey mandala={mandala} />);
     await screen.findByRole("radiogroup", { name: "Colour" });
-    expect(screen.queryByTestId("drawing-layer")).toBeNull();
-    const lines = document.querySelector("path[data-index]")!.parentElement!;
-    expect(lines).not.toHaveAttribute("stroke-opacity");
+    expect(inkLayer()).toHaveAttribute("d", allLines());
   });
 
   it("finishing names the mandala by its number", async () => {

@@ -21,20 +21,28 @@ export async function returningPlayer(
 
 /** A point on a glowing piece (one that wants the selected colour) that is on top there. */
 export async function glowingPoint(page: Page) {
-  const point = await page.evaluate(() => {
-    for (const p of document.querySelectorAll<SVGPathElement>("main svg path[data-index]")) {
-      if (!p.getAttribute("fill")?.startsWith("color-mix")) continue;
-      const r = p.getBoundingClientRect();
-      if (r.width < 8) continue;
-      for (const fx of [0.5, 0.4, 0.6])
-        for (const fy of [0.5, 0.4, 0.6]) {
-          const x = r.left + r.width * fx;
-          const y = r.top + r.height * fy;
-          if (document.elementFromPoint(x, y) === p) return { x, y };
-        }
-    }
-    return null;
-  });
+  const find = () =>
+    page.evaluate(() => {
+      for (const p of document.querySelectorAll<SVGPathElement>("main svg path[data-index]")) {
+        if (!p.getAttribute("fill")?.startsWith("color-mix")) continue;
+        const r = p.getBoundingClientRect();
+        if (r.width < 8) continue;
+        for (const fx of [0.5, 0.4, 0.6])
+          for (const fy of [0.5, 0.4, 0.6]) {
+            const x = r.left + r.width * fx;
+            const y = r.top + r.height * fy;
+            if (document.elementFromPoint(x, y) === p) return { x, y };
+          }
+      }
+      return null;
+    });
+  let point = await find();
+  // None of this colour in view (e.g. zoomed in): try the others.
+  const swatches = page.getByRole("radio", { name: /^Colour \d+$/ });
+  for (let i = 0; !point && i < (await swatches.count()); i++) {
+    await swatches.nth(i).click();
+    point = await find();
+  }
   if (!point) throw new Error("no glowing piece in view");
   return point;
 }
